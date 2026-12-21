@@ -11,7 +11,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.node.json --noEmit",
     "test": "node --import tsx --test tests/*.test.ts",
     "fetch-news": "node --use-system-ca --import tsx scripts/fetch-news.ts && node --use-system-ca --import tsx scripts/fetch-indices.ts && node --use-system-ca --import tsx scripts/fetch-prices.ts",
-    "fetch-prices": "node --use-system-ca --import tsx scripts/fetch-prices.ts"
+    "fetch-prices": "node --use-system-ca --import tsx scripts/fetch-prices.ts",
+    "fetch-company-news": "node --use-system-ca --import tsx scripts/fetch-company-news.ts"
   },
   "dependencies": {
     "react": "^19.0.0",

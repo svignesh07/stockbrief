@@ -9,6 +9,7 @@ import { collectNews, dataFreshness, EMPTY_CACHE } from '../news/collector';
 import { processNews } from '../news/pipeline';
 import type { PipelineResult } from '../news/pipeline';
 import { createDemoNews } from '../data/demoNews';
+import { filterByPublisher } from '../news/publishers';
 
 function getStorage(): KeyValueStorage | null {
   try {
@@ -35,6 +36,7 @@ function loadCache(storage: KeyValueStorage | null): NewsCache {
       lastSuccessAt: typeof p.lastSuccessAt === 'string' ? p.lastSuccessAt : null,
       dataAsOf: typeof p.dataAsOf === 'string' ? p.dataAsOf : null,
       lastAttemptAt: typeof p.lastAttemptAt === 'string' ? p.lastAttemptAt : null,
+      companyAsOf: p.companyAsOf && typeof p.companyAsOf === 'object' ? (p.companyAsOf as Record<string, string>) : {},
     };
   } catch {
     return EMPTY_CACHE;
@@ -62,6 +64,8 @@ export interface AppContextValue {
   cache: NewsCache;
   /** Delayed prices from the scheduled snapshot (null until loaded / when unavailable). */
   prices: PricesFile | null;
+  /** Stories hidden because their publisher is not among the chosen ones. */
+  hiddenByPublisher: number;
   loading: boolean;
   freshness: 'none' | 'fresh' | 'stale';
   refresh: (manual?: boolean) => Promise<void>;
@@ -220,7 +224,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
     () => (state.prefs.demoMode ? [...cache.items, ...createDemoNews(Date.now())] : cache.items),
     [cache.items, state.prefs.demoMode]
   );
-  const processed = useMemo(() => processNews(raw, state.companies), [raw, state.companies]);
+  const { kept, hidden: hiddenByPublisher } = useMemo(
+    () => filterByPublisher(raw, { publisherFilter: state.prefs.publisherFilter, publishers: state.prefs.publishers }),
+    [raw, state.prefs.publisherFilter, state.prefs.publishers]
+  );
+  const processed = useMemo(() => processNews(kept, state.companies), [kept, state.companies]);
 
   const isSaved = useCallback(
     (e: NewsEvent) => {
@@ -278,6 +286,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     pipeline: processed.stats,
     cache,
     prices,
+    hiddenByPublisher,
     loading,
     freshness: dataFreshness(cache, now),
     refresh,

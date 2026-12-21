@@ -72,7 +72,7 @@ A browser cannot read most news feeds directly: publishers do not send CORS head
 |---|---|---|
 | Scheduled snapshot (`data/news-feed.json`) | Same-origin fetch | **Primary live path.** Only as fresh as the last run. |
 | RBI press releases RSS (official) | Snapshot; also direct browser attempt | Direct attempt reports its failure if blocked. Only releases naming a tracked company are kept. |
-| Google News RSS per-company search | Snapshot (and optional direct) | Headlines + links only. Unofficial, community-documented feed; Google may change it. Links go through news.google.com to the publisher. |
+| Google News RSS per-company search | Per-company files built by the workflow (optional direct) | Headlines + links only. Unofficial, community-documented feed; Google may change it. Links go through news.google.com to the publisher. |
 | ET Markets, Mint, Business Standard, BusinessLine RSS | Snapshot (optional direct) | Headline + link + <=280-char snippet only. |
 | **NSE corporate announcements** | **Not used** | Undocumented endpoints, session cookies, no CORS, bot protection. Use the "Open on NSE" link on each company page. |
 | **BSE corporate announcements** | **Not used** | Unofficial JSON endpoints needing header spoofing; would mean working around access controls. |
@@ -85,13 +85,24 @@ A browser cannot read most news feeds directly: publishers do not send CORS head
 - Publisher feeds are intended for personal, non-commercial use with attribution. StockBrief stores headline, link and a short snippet only, never full articles. Check each publisher's current terms before deploying a public copy.
 - Direct browser fetches are off by default except the RBI probe. You can supply **your own** CORS proxy (e.g. a free Cloudflare Worker you control) in Settings; none is used otherwise.
 
-To collect news in the snapshot for companies beyond the four built-in ones (Bank of Maharashtra, Ola Electric, Ather Energy, Vodafone Idea), add them to `config/extra-companies.json`:
+### Company news for all of NIFTY 500 (throttle-safe)
+
+`scripts/fetch-company-news.ts` writes one small file per company (`public/data/news/<SYMBOL>.json`, newest 20 stories from the last 7 days) plus `news/index.json`. The app downloads only the files for companies you follow. Google News is searched gently, because shared runner IPs are easy to throttle:
+
+- **Budget:** about 60 searches per run, stalest companies first (defaults and `config/priority-companies.json` first, capped at half the budget), so all 500 rotate through in about a day.
+- **Pace:** one request at a time with a random 2.5-4.5 s pause.
+- **Stops at the first throttling signal** (HTTP 429/403/503 or a block page) and stays quiet for 6 h, doubling up to 48 h if it keeps happening. Shards already collected are never deleted.
+- **No repeats:** nothing is re-searched within 6 h, and back-to-back automatic runs (for example pushes) make no requests. The index and files are carried between runs in the Actions cache.
+- **First fill:** run the workflow manually ("Run workflow") with `company_news_budget` = 500 once (about 30 minutes) to fill every company at once; otherwise the rotation fills in over about a day.
+- Companies outside NIFTY 500 are searched only if listed in `config/extra-companies.json`:
 
 ```json
 [{ "name": "Example Ltd", "symbol": "EXAMPLE", "aliases": ["Example"], "industryKeywords": ["example sector"] }]
 ```
 
-(Companies you add in the app are matched against whatever is in the snapshot but are only *searched* if listed in that file.)
+### Fewer duplicate stories: publisher filter
+
+Settings > Publishers keeps only the outlets you choose (default: The Hindu incl. BusinessLine, The Economic Times, Mint, Rediff.com, NDTV Profit, India Today). Others are hidden, not deleted; official sources such as RBI always show. The filter runs in the browser, so it changes nothing about what is fetched; the shard builder only gives your chosen publishers priority for the 20 slots per company.
 
 ---
 

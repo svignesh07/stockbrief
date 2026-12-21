@@ -135,6 +135,10 @@ export interface Preferences {
   corsProxy: string;
   /** Per-source enable overrides keyed by source id. */
   sources: Record<string, boolean>;
+  /** Hide stories from publishers other than the chosen ones (official sources are always kept). */
+  publisherFilter: boolean;
+  /** Chosen publisher ids (see src/news/publishers.ts). */
+  publishers: string[];
 }
 
 export interface AppState {
@@ -166,4 +170,6 @@ export interface NewsCache {
   /** Freshest "generated at" among snapshot sources, if any. */
   dataAsOf: string | null;
   lastAttemptAt: string | null;
+  /** UPPERCASE symbol -> when that company's news was last searched (per-company shards). */
+  companyAsOf?: Record<string, string>;
 }

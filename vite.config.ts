@@ -7,6 +7,7 @@ import tailwindcss from '@tailwindcss/vite';
 import { buildIndices } from './scripts/fetch-indices';
 import { buildPrices } from './scripts/fetch-prices';
 import { buildSnapshot, SNAPSHOT_FILE } from './scripts/fetch-news';
+import { buildCompanyNews } from './scripts/fetch-company-news';
 
 /**
  * Dev-only helper. Browsers cannot read most news feeds (no CORS), so a Node
@@ -20,24 +21,28 @@ function devNews(): Plugin {
   let running: Promise<unknown> | null = null;
   const MAX_AGE_MS = 30 * 60 * 1000;
 
-  async function ageMs(symbols: string[]): Promise<number> {
+  async function ageMs(): Promise<number> {
     try {
-      const j = JSON.parse(await readFile(SNAPSHOT_FILE, 'utf8')) as { generatedAt: string | null; symbols?: string[] };
-      // A snapshot built for a different watchlist counts as out of date.
-      if (symbols.length && !(symbols.every((s) => j.symbols?.includes(s)) && j.symbols?.every((s) => symbols.includes(s)))) return Infinity;
+      const j = JSON.parse(await readFile(SNAPSHOT_FILE, 'utf8')) as { generatedAt: string | null };
       return j.generatedAt ? Date.now() - Date.parse(j.generatedAt) : Infinity;
     } catch {
       return Infinity;
     }
   }
 
-  async function run(force: boolean, companies: Company[] = []): Promise<unknown> {
-    // A build already in flight may have been started for a different watchlist
-    // (e.g. the start-up warm-up). Wait for it, then build again for THIS list
-    // instead of handing back a snapshot that does not contain these companies.
+  /**
+   * 1) general market feeds (a handful of requests; skipped while the file is < 30 min old)
+   * 2) per-company searches for the companies you follow. Those are throttle-safe by
+   *    construction (scripts/fetch-company-news.ts): nothing searched in the last 6 h is
+   *    searched again, so pressing Refresh repeatedly makes no extra Google requests.
+   */
+  async function run(force: boolean, companies: Company[] = [], withCompanies = true): Promise<unknown> {
     while (running) await running.catch(() => undefined);
-    if (!force && (await ageMs(companies.map((c) => c.symbol))) < MAX_AGE_MS) return { ok: true, skipped: 'snapshot is recent' };
-    const job = buildSnapshot({ log: true, companies }).finally(() => {
+    const job = (async () => {
+      const general = !force && (await ageMs()) < MAX_AGE_MS ? { ok: true, skipped: 'snapshot is recent' } : await buildSnapshot({ log: true });
+      const company = withCompanies ? await buildCompanyNews({ followed: companies, manual: force, budget: 40 }) : undefined;
+      return { ok: true, general, company };
+    })().finally(() => {
       if (running === job) running = null;
     });
     running = job;
@@ -48,7 +53,7 @@ function devNews(): Plugin {
     name: 'stockbrief-dev-news',
     apply: 'serve',
     configureServer(server) {
-      void run(false); // warm up in the background
+      void run(false, [], false).catch(() => undefined); // warm up the market feeds in the background
       void buildPrices({ log: false }).catch(() => undefined); // no-op unless the stored prices are old
       let lastIdx = 0;
       server.middlewares.use('/__refresh-indices', (_req, res) => {

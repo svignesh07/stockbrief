@@ -8,6 +8,11 @@ on:
   schedule:
     - cron: '17 */3 * * *' # every 3 hours (GitHub may delay scheduled runs)
   workflow_dispatch:
+    inputs:
+      company_news_budget:
+        description: 'Company news searches this run (default 60). Use 500 once to fill every NIFTY 500 company (about 30 minutes, one request every 2.5-4.5 s; stops at the first throttling response).'
+        required: false
+        default: '60'
 
 permissions:
   contents: read
@@ -42,17 +47,39 @@ jobs:
       # Keep Yahoo calls sparse: restore the last prices/indices so the fetch
       # scripts can see how old they are and skip when recent (< 3 h) or when
       # the market is closed and the stored data is already final.
-      - name: Restore previously fetched market data
-        uses: actions/cache@v4
+      # The same cache also carries the per-company news files and their index,
+      # which is how the throttle-safe rotation remembers what it searched when.
+      - name: Restore previously fetched data
+        uses: actions/cache/restore@v4
         with:
           path: |
             public/data/prices.json
             public/data/indices.json
+            public/data/news
           key: market-data-${{ github.run_id }}
           restore-keys: market-data-
       - name: Fetch news snapshot (a failed feed is skipped, not fatal)
         run: npm run fetch-news
         continue-on-error: true
+      # Company news: a small budget per run, one request at a time with random
+      # pauses, stops at the first throttling response. See scripts/fetch-company-news.ts.
+      - name: Fetch company news (throttle-safe, optional)
+        run: npm run fetch-company-news
+        continue-on-error: true
+        timeout-minutes: 45
+        env:
+          COMPANY_NEWS_BUDGET: ${{ inputs.company_news_budget }}
+      # Save even if a later step fails or the run is cancelled by a newer push,
+      # so collected shards and cool-downs are never lost.
+      - name: Save fetched data
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            public/data/prices.json
+            public/data/indices.json
+            public/data/news
+          key: market-data-${{ github.run_id }}
       - run: npm run typecheck
       - run: npm test
       - run: npm run build

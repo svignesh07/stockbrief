@@ -14,6 +14,8 @@ export interface KeyValueStorage {
   removeItem(key: string): void;
 }
 
+import { DEFAULT_PUBLISHER_IDS } from '../news/publishers';
+
 export const DEFAULT_PREFS: Preferences = {
   theme: 'system',
   demoMode: false,
@@ -21,6 +23,8 @@ export const DEFAULT_PREFS: Preferences = {
   briefingWindow: '24h',
   corsProxy: '',
   sources: {},
+  publisherFilter: true,
+  publishers: DEFAULT_PUBLISHER_IDS,
 };
 
 export function createInitialState(): AppState {
@@ -191,6 +195,8 @@ function sanitizePrefs(v: unknown): Preferences {
   if (typeof v.showLogos === 'boolean') p.showLogos = v.showLogos;
   if (v.briefingWindow === '24h' || v.briefingWindow === '7d' || v.briefingWindow === '30d' || v.briefingWindow === 'all') p.briefingWindow = v.briefingWindow;
   if (typeof v.corsProxy === 'string') p.corsProxy = v.corsProxy.trim();
+  if (typeof v.publisherFilter === 'boolean') p.publisherFilter = v.publisherFilter;
+  if (Array.isArray(v.publishers)) p.publishers = v.publishers.filter((x): x is string => typeof x === 'string' && DEFAULT_PUBLISHER_IDS.includes(x));
   if (isObj(v.sources)) for (const [k, val] of Object.entries(v.sources)) if (typeof val === 'boolean') p.sources[k] = val;
   return p;
 }

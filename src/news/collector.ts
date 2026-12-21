@@ -33,7 +33,7 @@ export async function collectNews(
   const nowIso = now.toISOString();
   const timeoutMs = opts.timeoutMs ?? 12000;
 
-  const runs = SOURCES.map(async (def): Promise<{ status: SourceStatus; items: RawNewsItem[] }> => {
+  const runs = SOURCES.map(async (def): Promise<{ status: SourceStatus; items: RawNewsItem[]; companyAsOf?: Record<string, string> }> => {
     if (def.kind === 'unsupported') {
       return {
         items: [],
@@ -55,6 +55,7 @@ export async function collectNews(
       });
       return {
         items: r.items,
+        companyAsOf: r.companyAsOf,
         status: {
           sourceId: def.id,
           sourceName: def.name,
@@ -89,17 +90,22 @@ export async function collectNews(
     .sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt))
     .slice(0, MAX_CACHED_ITEMS);
 
+  // Per-company "last searched" times: keep older knowledge, let fresh data win.
+  const companyAsOf: Record<string, string> = { ...(previous?.companyAsOf ?? {}) };
+  for (const r of results) Object.assign(companyAsOf, r.companyAsOf ?? {});
+
   const cache: NewsCache = {
     items,
     statuses,
     lastAttemptAt: nowIso,
     lastSuccessAt: liveOk ? nowIso : (previous?.lastSuccessAt ?? null),
     dataAsOf: freshestSnapshot ?? previous?.dataAsOf ?? null,
+    companyAsOf,
   };
   return { cache, anySuccess: liveOk };
 }
 
-export const EMPTY_CACHE: NewsCache = { items: [], statuses: [], lastSuccessAt: null, dataAsOf: null, lastAttemptAt: null };
+export const EMPTY_CACHE: NewsCache = { items: [], statuses: [], lastSuccessAt: null, dataAsOf: null, lastAttemptAt: null, companyAsOf: {} };
 
 export const STALE_AFTER_MS = 24 * 3600 * 1000;
 

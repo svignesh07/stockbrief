@@ -26,12 +26,14 @@ const VIEWS: Array<[View, string]> = [
 ];
 
 export function CompanyPage({ id }: { id: string }) {
-  const { state, dispatch, events, isSaved, isRead, now, prices } = useApp();
+  const { state, dispatch, events, isSaved, isRead, now, prices, cache, hiddenByPublisher } = useApp();
   const company = state.companies.find((c) => c.id === id);
   const [window_, setWindow] = useState<TimeWindow>('30d');
   const [view, setView] = useState<View>('all');
   const [removing, setRemoving] = useState(false);
   const [txModal, setTxModal] = useState<{ id?: string } | null>(null);
+
+  const searchedAt = company ? cache.companyAsOf?.[company.symbol.toUpperCase()] : undefined;
 
   const windowed = useMemo(
     () =>
@@ -217,6 +219,11 @@ export function CompanyPage({ id }: { id: string }) {
           <h2 className="font-semibold">News</h2>
           <WindowTabs value={window_} onChange={setWindow} />
         </div>
+        <p className="muted mb-2" data-testid="news-asof">
+          {searchedAt
+            ? `Company news last collected ${timeAgo(searchedAt, now)} (${formatDateTime(searchedAt)}). It refreshes in rotation, so quieter companies can be up to about a day behind.`
+            : 'No dedicated company search has been collected for this company yet. The scheduled run searches NIFTY 500 companies in rotation, so this one is picked up within about a day; companies outside NIFTY 500 only show market-feed mentions.'}
+        </p>
         <div role="tablist" aria-label="News view" className="mb-3 flex gap-1.5 overflow-x-auto pb-1">
           {VIEWS.map(([v, label]) => (
             <button
@@ -236,7 +243,10 @@ export function CompanyPage({ id }: { id: string }) {
           <EmptyState title="Nothing here for this period">
             {events.length === 0
               ? 'No news has been collected yet. Use Refresh news on the Home screen.'
-              : 'No story about this company in the collected news. Try a longer time window or a different view. On the hosted site, company-specific searches only cover the companies in the scheduled snapshot; other companies appear when a market feed mentions them.'}
+              : (searchedAt
+                  ? 'No story about this company in the collected news. Nothing was published about it in the last 7 days, or try a longer time window or a different view.'
+                  : 'No story about this company in the collected news yet. Try a longer time window or a different view.') +
+                (hiddenByPublisher > 0 && state.prefs.publisherFilter ? ' Stories from publishers you did not choose are hidden; change this in Settings > Publishers.' : '')}
           </EmptyState>
         ) : (
           <div className="space-y-3">

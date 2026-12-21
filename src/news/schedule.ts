@@ -1,0 +1,136 @@
+/**
+ * Throttle-safe scheduling for per-company news (Google News RSS searches).
+ *
+ * The principle: never look like a crawler. Few requests per run, one at a
+ * time, randomised pauses, a hard stop at the FIRST sign of throttling, and a
+ * cool-down that survives between runs (stored in the shard index, which the
+ * workflow caches). Every company still gets covered, by rotation: each run
+ * refreshes only the stalest few.
+ */
+
+export interface ShardEntry {
+  /** File name inside the news directory, e.g. "TCS.json". */
+  file: string;
+  /** ISO time this company's search last completed. */
+  fetchedAt: string;
+  /** Stories kept in the shard. */
+  count: number;
+}
+
+export interface ShardIndex {
+  generatedAt: string | null;
+  /** When a run last made requests (gates back-to-back runs). */
+  lastRunAt: string | null;
+  /** No requests are made before this time (set after a throttling signal). */
+  cooldownUntil: string | null;
+  /** Consecutive runs that ended in a throttling signal (drives the back-off). */
+  strikes: number;
+  companies: Record<string, ShardEntry>;
+}
+
+export const EMPTY_INDEX: ShardIndex = { generatedAt: null, lastRunAt: null, cooldownUntil: null, strikes: 0, companies: {} };
+
+export const LIMITS = {
+  /** Searches per run. 60 searches x ~3.5 s = about 3.5 minutes. */
+  budget: 60,
+  /** A company is not searched again sooner than this. */
+  minAgeMs: 6 * 3600 * 1000,
+  /** Automatic runs closer together than this make no requests (a push right after a scheduled run). */
+  minGapMs: 2 * 3600 * 1000,
+  /** Random pause between two searches. */
+  delayMinMs: 2500,
+  delayMaxMs: 4500,
+  /** Stories kept per company. */
+  maxItemsPerShard: 20,
+  /** Stop the run after this many failures in a row (network trouble, odd answers). */
+  maxConsecutiveFailures: 4,
+  /** Share of the budget that "priority" companies may use, so the long tail keeps rotating. */
+  priorityShare: 0.5,
+} as const;
+
+/** "M&M" -> "M_M.json"; deterministic and safe on every file system. */
+export function shardFile(symbol: string): string {
+  return `${symbol.toUpperCase().replace(/[^A-Z0-9-]/g, '_')}.json`;
+}
+
+const ageOf = (iso: string | undefined, now: number): number => {
+  if (!iso) return Infinity;
+  const t = Date.parse(iso);
+  return Number.isNaN(t) ? Infinity : now - t;
+};
+
+/**
+ * Which companies to search in this run, most useful first:
+ *  1. priority companies (the user's list, defaults, companies being followed) that are due,
+ *     using at most `priorityShare` of the budget,
+ *  2. companies never searched (in universe order),
+ *  3. the stalest remaining ones.
+ * A company younger than `minAgeMs` is never due.
+ */
+export function planRun(opts: {
+  universe: readonly string[];
+  priority?: readonly string[];
+  index: Pick<ShardIndex, 'companies'>;
+  now: number;
+  budget?: number;
+  minAgeMs?: number;
+}): string[] {
+  const budget = opts.budget ?? LIMITS.budget;
+  const minAge = opts.minAgeMs ?? LIMITS.minAgeMs;
+  const age = (s: string) => ageOf(opts.index.companies[s]?.fetchedAt, opts.now);
+  const due = (s: string) => age(s) >= minAge;
+
+  const chosen: string[] = [];
+  const seen = new Set<string>();
+  const take = (list: string[], cap: number) => {
+    for (const s of list) {
+      if (chosen.length >= cap) break;
+      if (!seen.has(s)) {
+        seen.add(s);
+        chosen.push(s);
+      }
+    }
+  };
+  const stalestFirst = (list: string[]) => [...list].sort((a, b) => age(b) - age(a));
+
+  const priority = [...new Set((opts.priority ?? []).map((s) => s.toUpperCase()))].filter(due);
+  take(stalestFirst(priority), Math.max(1, Math.floor(budget * LIMITS.priorityShare)));
+
+  const rest = opts.universe.map((s) => s.toUpperCase()).filter((s) => !seen.has(s) && due(s));
+  const never = rest.filter((s) => !opts.index.companies[s]);
+  take(never, budget);
+  take(stalestFirst(rest.filter((s) => opts.index.companies[s])), budget);
+  return chosen;
+}
+
+/** Hours to stay quiet after the n-th throttling signal in a row: 6, 12, 24, then 48. */
+export function cooldownHours(strikes: number): number {
+  return Math.min(48, 6 * 2 ** Math.max(0, strikes - 1));
+}
+
+/** May this run make any request at all? `manual` = someone pressed "Run workflow". */
+export function runGate(index: Pick<ShardIndex, 'cooldownUntil' | 'lastRunAt'>, now: number, manual = false): { run: boolean; reason?: string } {
+  const until = index.cooldownUntil ? Date.parse(index.cooldownUntil) : NaN;
+  if (!Number.isNaN(until) && until > now) return { run: false, reason: `cooling down after a throttling signal until ${index.cooldownUntil}` };
+  const last = index.lastRunAt ? Date.parse(index.lastRunAt) : NaN;
+  if (!manual && !Number.isNaN(last) && now - last < LIMITS.minGapMs) return { run: false, reason: `the previous run was less than ${LIMITS.minGapMs / 3600000} h ago` };
+  return { run: true };
+}
+
+/**
+ * Does this answer mean "slow down"? Besides the obvious statuses, Google sometimes
+ * answers 200 with a consent / "unusual traffic" HTML page instead of a feed.
+ */
+export function isThrottleSignal(status: number, body: string | null): boolean {
+  if (status === 429 || status === 403 || status === 503) return true;
+  if (status >= 200 && status < 300) {
+    const head = (body ?? '').slice(0, 2000).toLowerCase();
+    if (!/<(rss|feed|channel)\b/.test(head)) return true; // not a feed: a block page
+  }
+  return false;
+}
+
+/** Random pause in [min, max] ms. `rand` is injectable for tests. */
+export function jitter(min = LIMITS.delayMinMs, max = LIMITS.delayMaxMs, rand: () => number = Math.random): number {
+  return Math.round(min + rand() * (max - min));
+}

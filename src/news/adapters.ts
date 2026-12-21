@@ -23,6 +23,8 @@ export interface AdapterResult {
   items: RawNewsItem[];
   message?: string;
   generatedAt?: string | null;
+  /** Per-company "last searched" times (shard adapter). */
+  companyAsOf?: Record<string, string>;
 }
 
 export type Adapter = (def: SourceDef, ctx: AdapterContext) => Promise<AdapterResult>;
@@ -83,6 +85,65 @@ export const snapshotAdapter: Adapter = async (def, ctx) => {
   return { items: snap.items, generatedAt, message };
 };
 
+// --- Per-company shard adapter ---------------------------------------------
+
+export const SHARD_DIR = 'data/news/';
+const SHARD_CONCURRENCY = 6;
+/** Never fetch more than this many shards in one refresh (a followed list is small; this is a safety cap). */
+const MAX_SHARDS = 60;
+
+interface ShardIndexFile {
+  companies?: Record<string, { file: string; fetchedAt: string; count?: number }>;
+}
+
+/**
+ * Reads data/news/index.json, then only the small shard files for the companies
+ * the user follows. Same-origin static files: no CORS, no third-party calls.
+ */
+export const shardsAdapter: Adapter = async (_def, ctx) => {
+  const base = ctx.baseUrl.replace(/\/?$/, '/') + SHARD_DIR;
+  const idxText = await fetchTextWithTimeout(ctx.fetchFn, `${base}index.json?t=${Math.floor(Date.now() / 60000)}`, ctx.timeoutMs);
+  let idx: ShardIndexFile;
+  try {
+    idx = JSON.parse(idxText) as ShardIndexFile;
+  } catch {
+    throw new Error('Company news index is not valid JSON.');
+  }
+  const entries = idx?.companies && typeof idx.companies === 'object' ? idx.companies : null;
+  if (!entries) throw new Error('Company news index has an unexpected format.');
+
+  const wanted = [...new Set(ctx.companies.map((c) => c.symbol.toUpperCase()))];
+  const covered = wanted.filter((s) => entries[s]).slice(0, MAX_SHARDS);
+  const items: RawNewsItem[] = [];
+  const companyAsOf: Record<string, string> = {};
+  const errors: string[] = [];
+
+  let next = 0;
+  const worker = async () => {
+    while (next < covered.length) {
+      const sym = covered[next++] as string;
+      const e = entries[sym] as { file: string; fetchedAt: string };
+      try {
+        const text = await fetchTextWithTimeout(ctx.fetchFn, `${base}${encodeURIComponent(e.file)}?v=${encodeURIComponent(e.fetchedAt)}`, ctx.timeoutMs);
+        const shard = JSON.parse(text) as { items?: RawNewsItem[] };
+        if (Array.isArray(shard.items)) items.push(...shard.items);
+        companyAsOf[sym] = e.fetchedAt;
+      } catch {
+        errors.push(sym);
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(SHARD_CONCURRENCY, covered.length) }, worker));
+
+  const missing = wanted.filter((s) => !entries[s]);
+  const parts: string[] = [];
+  if (!Object.keys(entries).length) parts.push('No company news has been collected yet; the first scheduled run fills it in gradually.');
+  else parts.push(`${covered.length - errors.length} of ${wanted.length} followed companies have their own news file.`);
+  if (missing.length && wanted.length) parts.push(`Not collected yet or not covered: ${missing.slice(0, 6).join(', ')}${missing.length > 6 ? '…' : ''}.`);
+  if (errors.length) parts.push(`Could not read: ${errors.join(', ')}.`);
+  return { items, companyAsOf, message: parts.join(' ') };
+};
+
 // --- Direct RSS adapter ----------------------------------------------------
 
 export const rssAdapter: Adapter = async (def, ctx) => {
@@ -121,6 +182,7 @@ export const googleNewsAdapter: Adapter = async (def, ctx) => {
 
 export const ADAPTERS: Record<string, Adapter | undefined> = {
   snapshot: snapshotAdapter,
+  shards: shardsAdapter,
   rss: rssAdapter,
   'google-news': googleNewsAdapter,
 };

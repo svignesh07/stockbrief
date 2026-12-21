@@ -14,9 +14,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createDefaultCompanies } from '../src/data/defaultCompanies';
 import { feedToRaw } from '../src/news/parsers/rss';
-import { googleNewsUrl } from '../src/news/adapters';
 import { SOURCES } from '../src/news/sources';
-import { matchCompanies } from '../src/services/relevance';
 import { canonicalUrl } from '../src/utils/id';
 import type { Company, RawNewsItem } from '../src/types';
 
@@ -46,8 +44,6 @@ async function getText(url: string): Promise<string> {
     clearTimeout(timer);
   }
 }
-
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export interface SnapshotResult {
   ok: boolean;
@@ -92,25 +88,11 @@ export async function buildSnapshot(opts: { log?: boolean; companies?: Company[]
   for (const def of SOURCES) {
     if (!def.inSnapshot || !def.url) continue;
     try {
-      let items: RawNewsItem[] = [];
-      if (def.kind === 'google-news') {
-        const errors: string[] = [];
-        for (const c of companies) {
-          try {
-            const xml = await getText(googleNewsUrl(c, def.url));
-            items.push(...feedToRaw(xml, { sourceId: def.id, sourceName: def.name, sourceType: def.type, hintSymbols: [c.symbol] }, { googleNews: true }).items);
-          } catch (e) {
-            errors.push(`${c.symbol}: ${(e as Error).message}`);
-          }
-          await sleep(700);
-        }
-        if (!items.length && errors.length) throw new Error(errors.join('; '));
-        reports.push({ id: def.id, ok: true, count: items.length, error: errors.length ? errors.join('; ') : undefined });
-      } else {
-        const xml = await getText(def.url);
-        items = feedToRaw(xml, { sourceId: def.id, sourceName: def.name, sourceType: def.type }).items;
-        reports.push({ id: def.id, ok: true, count: items.length });
-      }
+      // General market feeds only, one request per feed per run. Company-specific
+      // searches live in scripts/fetch-company-news.ts (budgeted and throttle-safe).
+      const xml = await getText(def.url);
+      const items: RawNewsItem[] = feedToRaw(xml, { sourceId: def.id, sourceName: def.name, sourceType: def.type }).items;
+      reports.push({ id: def.id, ok: true, count: items.length });
       collected.push(...items);
     } catch (e) {
       reports.push({ id: def.id, ok: false, count: 0, error: (e as Error).message });
@@ -118,17 +100,13 @@ export async function buildSnapshot(opts: { log?: boolean; companies?: Company[]
     log(`[news] ${def.id}: ${reports[reports.length - 1]?.ok ? 'ok' : 'FAILED'} ${JSON.stringify(reports[reports.length - 1])}`);
   }
 
-  // Per-company searches are already about a tracked company. The general market
-  // feeds are kept whole (they are small): the app filters them in the browser
-  // against whatever the user follows, so a company followed AFTER this snapshot
-  // was built still finds its stories. Filtering them here is what made newly
-  // followed companies show "no news" on the hosted site.
-  const perCompanyIds = new Set(SOURCES.filter((s) => s.kind === 'google-news').map((s) => s.id));
+  // The general market feeds are kept whole (they are small): the app filters them
+  // in the browser against whatever the user follows, so a company followed AFTER
+  // this snapshot was built still finds its stories.
   const cutoff = Date.now() - KEEP_DAYS * 24 * 3600 * 1000;
   const seen = new Set<string>();
   const relevant = collected
     .filter((i) => Date.parse(i.publishedAt) >= cutoff)
-    .filter((i) => !perCompanyIds.has(i.sourceId) || matchCompanies(i, companies).relevance !== null)
     .filter((i) => {
       const k = canonicalUrl(i.url);
       if (seen.has(k)) return false;
