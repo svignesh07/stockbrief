@@ -87,3 +87,11 @@ test('jitter stays inside its bounds', () => {
     assert.ok(j >= LIMITS.delayMinMs && j <= LIMITS.delayMaxMs);
   }
 });
+
+test('failoverExtra: spends the pool but never past the ceiling', async () => {
+  const { failoverExtra } = await import('../src/news/schedule');
+  assert.equal(failoverExtra(20, 44, 26), 6);
+  assert.equal(failoverExtra(44, 20, 60), 16);
+  assert.equal(failoverExtra(44, 0, 60), 0);
+  assert.equal(failoverExtra(30, 10, 26), 0, 'already above the ceiling');
+});

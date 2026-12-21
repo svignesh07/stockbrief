@@ -225,3 +225,51 @@ test('onlyFollowed searches just the followed companies, not the NIFTY 500 rotat
   assert.equal(r.written, 1);
   assert.deepEqual(Object.keys((await readIndex(o.outDir)).companies), ['TCS']);
 });
+
+const pausedIndex = (who: 'google' | 'bing') =>
+  who === 'google'
+    ? { cooldownUntil: new Date(NOW + 5 * 3600e3).toISOString(), strikes: 1, companies: {} }
+    : { providers: { bing: { cooldownUntil: new Date(NOW + 5 * 3600e3).toISOString(), strikes: 1 } }, companies: {} };
+
+test('failover: while Google is paused, Bing takes over its budget up to the ceiling', async () => {
+  const calls: string[] = [];
+  const o = await base({ providers: ['google', 'bing'], fetchText: routed({ status: 200, body: feed(1) }, { status: 200, body: bingFeed(1) }, calls) });
+  await writeFile(join(o.outDir, 'index.json'), JSON.stringify(pausedIndex('google')));
+  await buildCompanyNews(o);
+  assert.equal(calls.filter((c) => c === 'google').length, 0);
+  assert.equal(calls.filter((c) => c === 'bing').length, 60, 'own 44 + failover, capped at 60');
+});
+
+test('failover: while Bing is paused, Google takes some of its budget but stays under its own ceiling', async () => {
+  const calls: string[] = [];
+  const o = await base({ providers: ['google', 'bing'], fetchText: routed({ status: 200, body: feed(1) }, { status: 200, body: bingFeed(1) }, calls) });
+  await writeFile(join(o.outDir, 'index.json'), JSON.stringify(pausedIndex('bing')));
+  await buildCompanyNews(o);
+  assert.equal(calls.filter((c) => c === 'bing').length, 0);
+  assert.equal(calls.filter((c) => c === 'google').length, 26, 'own 20 + failover, capped at 26');
+});
+
+test('failover: searches Google did not use after a throttling signal go to Bing', async () => {
+  const calls: string[] = [];
+  let g = 0;
+  const bingBody = bingFeed(1);
+  const o = await base({
+    providers: ['google', 'bing'],
+    fetchText: async (url: string) => {
+      if (url.includes('bing.com')) return routed({ status: 200, body: '' }, { status: 200, body: bingBody }, calls)(url);
+      calls.push('google');
+      return ++g === 6 ? { status: 429, body: '' } : { status: 200, body: feed(1) };
+    },
+  });
+  await buildCompanyNews(o);
+  assert.equal(calls.filter((c) => c === 'google').length, 6, 'Google stopped at the 6th search');
+  assert.equal(calls.filter((c) => c === 'bing').length, 58, '44 own + the 14 Google left unused');
+});
+
+test('failover is off when a budget is given explicitly', async () => {
+  const calls: string[] = [];
+  const o = await base({ budget: 5, providers: ['google', 'bing'], fetchText: routed({ status: 200, body: feed(1) }, { status: 200, body: bingFeed(1) }, calls) });
+  await writeFile(join(o.outDir, 'index.json'), JSON.stringify(pausedIndex('google')));
+  await buildCompanyNews(o);
+  assert.equal(calls.filter((c) => c === 'bing').length, 5);
+});

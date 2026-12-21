@@ -47,6 +47,11 @@ export const LIMITS = {
    * with Google's 160 that is 512 a day, just over the 500 companies, so each is refreshed about once a day.
    */
   bingBudget: 44,
+  /**
+   * Failover ceiling per run. When the other engine is paused (or stops early), an engine may take over
+   * its unused budget, but never beyond this: Google throttled at 32, and Bing has only been seen at 44.
+   */
+  maxBudget: { google: 26, bing: 60 },
   /** A company is not searched again sooner than this. */
   minAgeMs: 6 * 3600 * 1000,
   /** Automatic runs closer together than this make no requests (a push right after a scheduled run). */
@@ -123,6 +128,14 @@ export function cooldownHours(strikes: number): number {
 }
 
 /** May this run make any request at all? `manual` = someone pressed "Run workflow". */
+/**
+ * Failover: how many searches beyond its own budget an engine may take from the unused `pool` (searches the
+ * other engine cannot use this run), never going past `max` in total.
+ */
+export function failoverExtra(own: number, pool: number, max: number): number {
+  return Math.max(0, Math.min(Math.floor(pool), max - own));
+}
+
 export function runGate(index: Pick<ProviderState, 'cooldownUntil' | 'lastRunAt'>, now: number, manual = false): { run: boolean; reason?: string } {
   const until = index.cooldownUntil ? Date.parse(index.cooldownUntil) : NaN;
   if (!Number.isNaN(until) && until > now) return { run: false, reason: `cooling down after a throttling signal until ${index.cooldownUntil}` };

@@ -9,7 +9,8 @@
  * throttle, so this is deliberately gentle (see src/news/schedule.ts):
  *  - a small budget per run (12 searches), stalest companies first, so
  *    all 500 rotate through in about five days (followed and default companies sooner),
- *  - two independent providers (Google News and Bing News), each with its own budget,
+ *  - two independent providers (Google News and Bing News), each with its own budget (an engine that is
+ *    paused hands its unused searches to the other, up to a ceiling),
  *    cool-down and back-off, so a block from one never stops the other,
  *  - one request at a time, a random 10 - 20 s pause between them,
  *  - stops at the FIRST throttling signal (HTTP 429/403/503 or a block page) and
@@ -27,7 +28,7 @@ import { bingNewsUrl, googleNewsUrl } from '../src/news/adapters';
 import { mergeItems } from '../src/news/merge';
 import { matchCompanies } from '../src/services/relevance';
 import { feedToRaw } from '../src/news/parsers/rss';
-import { cooldownHours, EMPTY_INDEX, isThrottleSignal, jitter, LIMITS, planRun, runGate, shardFile } from '../src/news/schedule';
+import { cooldownHours, EMPTY_INDEX, failoverExtra, isThrottleSignal, jitter, LIMITS, planRun, runGate, shardFile } from '../src/news/schedule';
 import type { ProviderState, ShardIndex } from '../src/news/schedule';
 import { publisherIdOf } from '../src/news/publishers';
 import type { Company, RawNewsItem } from '../src/types';
@@ -168,7 +169,7 @@ export async function buildCompanyNews(opts: CompanyNewsOptions = {}): Promise<C
     for (const sym of [...universe.keys()]) if (!keep.has(sym)) universe.delete(sym);
   }
   const configuredPriority = (await readJson<string[]>(PRIORITY)) ?? [];
-  const priority = [...(opts.followed ?? []).map((c) => c.symbol), ...createDefaultCompanies().map((c) => c.symbol), ...configuredPriority];
+  const priority = [...(opts.followed ?? []).map((c) => c.symbol), ...configuredPriority];
   const cutoffMs = KEEP_DAYS * 24 * 3600 * 1000;
 
   const providers = PROVIDERS.filter((p) => (opts.providers ?? ['google', 'bing']).includes(p.id));
@@ -177,6 +178,18 @@ export async function buildCompanyNews(opts: CompanyNewsOptions = {}): Promise<C
 
   // Each provider is gated, budgeted and throttled on its own: a block from one never stops the other.
   // The second provider sees what the first just wrote, so the two search different companies.
+  //
+  // Failover: searches an engine cannot use (it is cooling down, or it stopped early on a throttling signal)
+  // go into a pool that the other engine may spend on top of its own budget, up to LIMITS.maxBudget.
+  // An explicit budget (tests, the dev server) turns this off so the numbers stay exactly as asked for.
+  const ownBudget = (p: Provider) => opts.budget ?? (p.id === 'bing' ? LIMITS.bingBudget : LIMITS.budget);
+  const failover = opts.budget === undefined;
+  let pool = 0;
+  if (failover) {
+    for (const p of providers) {
+      if (/cooling down/.test(runGate(stateOf(index, p.id), now(), manual).reason ?? '')) pool += ownBudget(p);
+    }
+  }
   for (const provider of providers) {
     const state = stateOf(index, provider.id);
     const gate = runGate(state, now(), manual);
@@ -185,12 +198,16 @@ export async function buildCompanyNews(opts: CompanyNewsOptions = {}): Promise<C
       skipped.push(`${provider.label}: ${gate.reason}`);
       continue;
     }
-    const plan = planRun({ universe: [...universe.keys()], priority, index, now: now(), budget: opts.budget ?? (provider.id === 'bing' ? LIMITS.bingBudget : LIMITS.budget) });
+    const own = ownBudget(provider);
+    const extra = failover ? failoverExtra(own, pool, LIMITS.maxBudget[provider.id]) : 0;
+    pool -= extra;
+    const plan = planRun({ universe: [...universe.keys()], priority, index, now: now(), budget: own + extra });
     if (!plan.length) {
       log(`${provider.label}: nothing is due: every company was searched recently`);
       skipped.push(`${provider.label}: nothing due`);
       continue;
     }
+    if (extra) log(`${provider.label}: taking over ${extra} searches from the paused engine (own budget ${own})`);
     log(`${provider.label}: ${plan.length} searches planned; about ${Math.round((plan.length * (LIMITS.delayMinMs + LIMITS.delayMaxMs)) / 2 / 1000)} s`);
 
     let requested = 0;
@@ -235,6 +252,7 @@ export async function buildCompanyNews(opts: CompanyNewsOptions = {}): Promise<C
     }
 
     state.lastRunAt = new Date(now()).toISOString();
+    if (throttled && failover) pool += Math.max(0, own + extra - requested); // what this engine did not use, for the next one
     if (throttled) {
       state.strikes = (state.strikes ?? 0) + 1;
       state.cooldownUntil = new Date(now() + cooldownHours(state.strikes) * 3600 * 1000).toISOString();
