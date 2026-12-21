@@ -54,7 +54,7 @@ export function AboutPage() {
           <ShieldCheck size={16} /> Your data
         </h2>
         <p className="text-sm">
-          Your watchlist, holdings, notes and saved stories live only in this browser. There is no account and no server, and nothing about your portfolio is uploaded. Clearing site data erases it, so use Export in Settings to keep a backup.
+          Your watchlist, holdings, notes, saved stories and the time of your last visit (for "Since your last visit") live only in this browser. There is no account and no server, and nothing about your portfolio is uploaded. Clearing site data erases it, so use Export in Settings to keep a backup.
         </p>
       </section>
 

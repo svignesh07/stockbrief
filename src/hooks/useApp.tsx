@@ -4,8 +4,9 @@ import type { AppState, NewsCache, NewsEvent } from '../types';
 import { parsePricesFile } from '../services/prices';
 import { parseActionsFile } from '../services/actions';
 import type { ActionsFile } from '../services/actions';
+import { nextVisit, parseVisit, touchVisit } from '../services/visit';
 import type { PricesFile } from '../services/prices';
-import { ACTIONS_CACHE_KEY, loadState, NEWS_CACHE_KEY, PRICES_CACHE_KEY, reducer, resetStorage, saveState } from '../services/store';
+import { ACTIONS_CACHE_KEY, VISIT_KEY, loadState, NEWS_CACHE_KEY, PRICES_CACHE_KEY, reducer, resetStorage, saveState } from '../services/store';
 import type { Action, KeyValueStorage } from '../services/store';
 import { collectNews, dataFreshness, EMPTY_CACHE } from '../news/collector';
 import { processNews } from '../news/pipeline';
@@ -63,6 +64,15 @@ function loadActions(storage: KeyValueStorage | null): ActionsFile | null {
   }
 }
 
+function loadVisit(storage: KeyValueStorage | null) {
+  try {
+    const raw = storage?.getItem(VISIT_KEY);
+    return raw ? parseVisit(JSON.parse(raw)) : null;
+  } catch {
+    return null;
+  }
+}
+
 export interface AppContextValue {
   state: AppState;
   dispatch: (a: Action) => void;
@@ -77,6 +87,8 @@ export interface AppContextValue {
   prices: PricesFile | null;
   /** Recent splits and bonuses from the daily snapshot (null until loaded / when unavailable). */
   actions: ActionsFile | null;
+  /** When the previous visit ended (epoch ms); null on the very first visit. Home compares new stories against it. */
+  sinceVisit: number | null;
   loading: boolean;
   freshness: 'none' | 'fresh' | 'stale';
   refresh: (manual?: boolean) => Promise<void>;
@@ -102,6 +114,26 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [cache, setCache] = useState<NewsCache>(() => loadCache(storage));
   const [prices, setPrices] = useState<PricesFile | null>(() => loadPrices(storage));
   const [actions, setActions] = useState<ActionsFile | null>(() => loadActions(storage));
+  // A visit lasts until the app has been idle for 30 minutes; "since" is the end of the previous one.
+  const [visit] = useState(() => nextVisit(loadVisit(storage), Date.now()));
+  useEffect(() => {
+    const save = () => {
+      try {
+        storage?.setItem(VISIT_KEY, JSON.stringify(touchVisit(visit, Date.now())));
+      } catch {
+        /* optional */
+      }
+    };
+    save();
+    const t = window.setInterval(save, 60000);
+    document.addEventListener('visibilitychange', save);
+    window.addEventListener('pagehide', save);
+    return () => {
+      window.clearInterval(t);
+      document.removeEventListener('visibilitychange', save);
+      window.removeEventListener('pagehide', save);
+    };
+  }, [storage, visit]);
   const [loading, setLoading] = useState(false);
   const [persistOk, setPersistOk] = useState(storage !== null);
   const [online, setOnline] = useState(typeof navigator === 'undefined' ? true : navigator.onLine);
@@ -315,6 +347,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     cache,
     prices,
     actions,
+    sinceVisit: visit.since,
     loading,
     freshness: dataFreshness(cache, now),
     refresh,

@@ -19,13 +19,21 @@ Zero-cost, local-first news briefing for Indian retail investors. React 19 + Vit
 ## Layout
 - `src/pages/` Dashboard (Home), News, Discover (+ watchlist), Portfolio, CompanyPage, Settings, About. `src/components/` shared UI, `charts/` Recharts.
 - `src/news/` collection pipeline: `sources.ts` (feeds), `adapters.ts`, `publishers.ts`, `schedule.ts` (LIMITS, planRun, runGate, failoverExtra), `merge.ts`, `collector.ts`, `filters.ts`.
-- `src/services/` relevance matching, networth, portfolio, marketHours. `src/classification/` priority/sentiment rules.
-- `scripts/` workflow jobs. `config/priority-companies.json` (searched first; keep <= ~30) and `extra-companies.json`.
-- `public/data/{news-feed,prices,indices}.json` and `public/data/news/` are **generated and git-ignored**; never read them whole (large), use `node -e` to summarise.
-- State lives in localStorage (`stockbrief:state:v1`).
+- `src/services/` relevance matching, networth, portfolio, marketHours, `actions.ts` (splits/bonuses), `visit.ts` ("since last visit"), `movers.ts` (day movers from prices). `src/components/HomeSections.tsx` holds Home's "Since your last visit" and "Movers". `src/classification/` priority/sentiment rules.
+- `scripts/` workflow jobs (`fetch-news`, `fetch-prices`, `fetch-company-news`, `fetch-actions`). `config/priority-companies.json` (searched first; keep <= ~30) and `extra-companies.json`.
+- `public/data/{news-feed,prices,indices,actions}.json` and `public/data/news/` are **generated and git-ignored**; never read them whole (large), use `node -e` to summarise.
+- State lives in localStorage (`stockbrief:state:v1`; caches for news, prices, actions; `stockbrief:visit:v1` for the last-visit time).
 
 ## Company news (scripts/fetch-company-news.ts)
-Two providers, Google News (budget 20/run) and Bing News (120/run), each with its own cool-down. If one is paused the other takes over its unused budget (ceilings 26 / 140). Runs every 3 h (`17 */3 * * *`) and on push; a push inside the 2 h gap makes no searches. Explicit `budget` disables failover.
+Two providers, Google News (budget 20/run) and Bing News (120/run as committed; see Known issue), each with its own cool-down. If one is paused the other takes over its unused budget (ceilings 26 / 140). Runs every 3 h (`17 */3 * * *`) and on push; a push inside the 2 h gap makes no searches. Explicit `budget` disables failover.
+
+## Other data
+- Prices: Yahoo `spark`, batched, skipped when fresh (`fetch-prices.ts`). Splits/bonuses: Yahoo `chart` with `events=splits`, one request per company, at most once a day (`fetch-actions.ts`); a bonus appears as a split. Home flags them for 90 days and the company page says what to fix in purchases; nothing is adjusted automatically.
+- **Not available:** NSE (requests time out from GitHub runners), BSE (HTTP 403 Access Denied) and Yahoo's earnings calendar (needs a crumb) were all tried, so there is no results/board-meeting calendar. Do not retry them or spoof a browser to get in. GDELT (heavy 429s, empty results) and Yandex (403, paid API) were also rejected.
+- Wikidata gives a website for only ~24% of NIFTY 500; company logos stay as the app's own favicon lookup (no logo images in the repo, by decision).
+
+## Known issue to settle
+Bing throttled (HTTP 200 block page) after 63 searches in a manual run at budget 120, one hour after a clean 60. Safe observed level is about 60 per run; the planned revert is Bing own 50 / ceiling 60, Google 20 / 26. Check `LIMITS` in `src/news/schedule.ts` for the current values.
 
 ## Conventions
 - Placeholder text and examples in inputs must be generic (no real company names or prices).

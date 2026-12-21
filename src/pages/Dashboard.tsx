@@ -5,6 +5,7 @@ import { navigate } from "../hooks/useRoute";
 import { StatusBanner } from "../components/StatusBanner";
 import { EmptyState } from "../components/Common";
 import { CompanyLogo } from "../components/CompanyLogo";
+import { MarketMovers, SinceLastVisit } from "../components/HomeSections";
 import {
   ChevronRight,
   Flag,
@@ -346,6 +347,8 @@ export function Dashboard() {
         </EmptyState>
       )}
 
+      {following > 0 && <SinceLastVisit />}
+
       {/* Needs attention: which companies, how serious, about what. The stories themselves are on the News and company pages. */}
       {following > 0 && hasAnyNews && (
         <section aria-label="Needs attention">
@@ -536,6 +539,8 @@ export function Dashboard() {
           </ol>
         </section>
       )}
+
+      <MarketMovers />
 
       {/* Everything you follow, at a glance. */}
       {following > 0 && (

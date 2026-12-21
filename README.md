@@ -9,7 +9,7 @@ A personal, **zero-cost, local-first** investment news briefing for Indian retai
 StockBrief is **not** a trading app and **not** a recommendation engine. It never produces buy/sell instructions. It shows no live quotes: your net worth uses **delayed prices from a scheduled snapshot**, with the time stamped next to it.
 
 - Static website: React + TypeScript + Vite + Tailwind CSS. No backend, no database, no API keys, no accounts, no paid services.
-- Your portfolio, thesis, notes and saved stories live only in your browser (`localStorage`).
+- Your portfolio, thesis, notes and saved stories live only in your browser (`localStorage`), as does a timestamp of your last visit (used for "Since your last visit").
 - Installable on Android (PWA) and usable offline with the last news it collected.
 
 ---
@@ -18,7 +18,7 @@ StockBrief is **not** a trading app and **not** a recommendation engine. It neve
 
 | Area | What it does |
 |---|---|
-| Dashboard | Greeting, date, last successful refresh, a written briefing sentence built from the day's real events (with relevant / high-priority / positive / negative counts), company strip, important stories, per-company news, portfolio, watchlist, Refresh button. |
+| Home | A hero with your net worth (Current, larger, and Invested; both start at 0), companies followed, how many need attention, and when data was last refreshed. **Since your last visit** (new stories per company, counted against the previous visit, which ends after 30 idle minutes). **Needs attention**: one card per company with high-priority news in the last 48 hours or a split / bonus in the last 90 days (counts and topics only, no story text). **Movers** from the delayed prices: your companies and the NIFTY 500, leaving out split-affected ones. Your companies as tiles. Refresh button. |
 | Menu & About | A hamburger menu (every screen size) holds About, Settings and the theme switch (System / Light / Dark). The About page explains what the app is, where the news comes from, how stories are rated and its limits. |
 | Fresh news cadence | The hosted news file is rebuilt by a scheduled workflow every 3 hours; the app says so on Home, in Settings and on the About page. Refresh news loads the latest copy but cannot be newer than that. |
 | Honest data state | Offline, stale (>24h), never-collected and failed-source states are shown explicitly. No fabricated news, ever. |

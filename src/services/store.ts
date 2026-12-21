@@ -7,6 +7,7 @@ export const CORRUPT_BACKUP_KEY = 'stockbrief:state:corrupt-backup';
 export const NEWS_CACHE_KEY = 'stockbrief:news-cache:v1';
 export const PRICES_CACHE_KEY = 'stockbrief:prices:v1';
 export const ACTIONS_CACHE_KEY = 'stockbrief:actions:v1';
+export const VISIT_KEY = 'stockbrief:visit:v1';
 export const EXPORT_APP_NAME = 'StockBrief';
 
 export interface KeyValueStorage {
@@ -260,7 +261,7 @@ export function saveState(storage: KeyValueStorage | null, state: AppState): boo
 
 export function resetStorage(storage: KeyValueStorage | null): void {
   if (!storage) return;
-  for (const k of [STORAGE_KEY, CORRUPT_BACKUP_KEY, NEWS_CACHE_KEY, PRICES_CACHE_KEY, ACTIONS_CACHE_KEY]) {
+  for (const k of [STORAGE_KEY, CORRUPT_BACKUP_KEY, NEWS_CACHE_KEY, PRICES_CACHE_KEY, ACTIONS_CACHE_KEY, VISIT_KEY]) {
     try {
       storage.removeItem(k);
     } catch {
