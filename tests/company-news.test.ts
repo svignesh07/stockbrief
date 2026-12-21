@@ -207,3 +207,21 @@ test('Bing stories that do not name the company are dropped', async () => {
   for (const i of shard.items) kept.push(i.headline);
   assert.ok(!kept.some((h) => /pay commission/i.test(h)), 'the unrelated story is gone');
 });
+
+test('Google and Bing have their own default budgets (20 and 44)', async () => {
+  const calls: string[] = [];
+  const o = await base({ providers: ['google', 'bing'], fetchText: routed({ status: 200, body: feed(1) }, { status: 200, body: bingFeed(1) }, calls) });
+  await buildCompanyNews(o);
+  assert.equal(calls.filter((c) => c === 'google').length, 20);
+  assert.equal(calls.filter((c) => c === 'bing').length, 44);
+});
+
+test('onlyFollowed searches just the followed companies, not the NIFTY 500 rotation', async () => {
+  const followed = [{ id: 'tcs', name: 'Tata Consultancy Services', symbol: 'TCS', aliases: ['Tata Consultancy Services'], status: 'WATCHLIST' }] as never;
+  const calls: string[] = [];
+  const o = await base({ followed, onlyFollowed: true, providers: ['google', 'bing'], fetchText: routed({ status: 200, body: feed(1) }, { status: 200, body: bingFeed(1) }, calls) });
+  const r = await buildCompanyNews(o);
+  assert.deepEqual(calls, ['google'], 'one search; Bing finds nothing else due (the company was just searched)');
+  assert.equal(r.written, 1);
+  assert.deepEqual(Object.keys((await readIndex(o.outDir)).companies), ['TCS']);
+});

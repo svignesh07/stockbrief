@@ -96,6 +96,8 @@ const realFetch: FetchText = async (url) => {
 export interface CompanyNewsOptions {
   /** Companies being followed right now (dev server). They are searched first. */
   followed?: Company[];
+  /** Search ONLY the followed companies, never the NIFTY 500 rotation (the dev server uses this). */
+  onlyFollowed?: boolean;
   /** A person asked for this run: skips the "previous run was recent" gate (never the cool-down). */
   manual?: boolean;
   /** Searches per provider per run. */
@@ -161,6 +163,10 @@ export async function buildCompanyNews(opts: CompanyNewsOptions = {}): Promise<C
 
   const universe = await loadUniverse();
   for (const c of opts.followed ?? []) universe.set(c.symbol.toUpperCase(), { ...c, status: 'WATCHLIST' });
+  if (opts.onlyFollowed) {
+    const keep = new Set((opts.followed ?? []).map((c) => c.symbol.toUpperCase()));
+    for (const sym of [...universe.keys()]) if (!keep.has(sym)) universe.delete(sym);
+  }
   const configuredPriority = (await readJson<string[]>(PRIORITY)) ?? [];
   const priority = [...(opts.followed ?? []).map((c) => c.symbol), ...createDefaultCompanies().map((c) => c.symbol), ...configuredPriority];
   const cutoffMs = KEEP_DAYS * 24 * 3600 * 1000;
@@ -179,7 +185,7 @@ export async function buildCompanyNews(opts: CompanyNewsOptions = {}): Promise<C
       skipped.push(`${provider.label}: ${gate.reason}`);
       continue;
     }
-    const plan = planRun({ universe: [...universe.keys()], priority, index, now: now(), budget: opts.budget });
+    const plan = planRun({ universe: [...universe.keys()], priority, index, now: now(), budget: opts.budget ?? (provider.id === 'bing' ? LIMITS.bingBudget : LIMITS.budget) });
     if (!plan.length) {
       log(`${provider.label}: nothing is due: every company was searched recently`);
       skipped.push(`${provider.label}: nothing due`);

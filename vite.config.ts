@@ -31,23 +31,41 @@ function devNews(): Plugin {
     }
   }
 
+  /** The page never waits longer than this for company searches; they finish in the background. */
+  const COMPANY_WAIT_MS = 20_000;
+  let companyJob: Promise<unknown> | null = null;
+
   /**
    * 1) general market feeds (a handful of requests; skipped while the file is < 30 min old)
-   * 2) per-company searches for the companies you follow. Those are throttle-safe by
-   *    construction (scripts/fetch-company-news.ts): nothing searched in the last 6 h is
-   *    searched again, so pressing Refresh repeatedly makes no extra Google requests.
+   * 2) searches for the companies you follow, and ONLY those (never the whole NIFTY 500 rotation, which
+   *    belongs to the scheduled workflow). They are throttle-safe by construction
+   *    (scripts/fetch-company-news.ts): nothing searched in the last 6 h is searched again, and searches are
+   *    paced 10-20 s apart, so with several new companies they take a while. The Refresh button therefore
+   *    waits at most COMPANY_WAIT_MS; anything still running carries on in the background and shows up on the
+   *    next Refresh.
    */
   async function run(force: boolean, companies: Company[] = [], withCompanies = true): Promise<unknown> {
     while (running) await running.catch(() => undefined);
     const job = (async () => {
       const general = !force && (await ageMs()) < MAX_AGE_MS ? { ok: true, skipped: 'snapshot is recent' } : await buildSnapshot({ log: true });
-      const company = withCompanies ? await buildCompanyNews({ followed: companies, manual: force, budget: LIMITS.budget }) : undefined;
-      return { ok: true, general, company };
+      return { ok: true, general };
     })().finally(() => {
       if (running === job) running = null;
     });
     running = job;
-    return job;
+    const base = (await job) as { ok: boolean; general: unknown };
+    if (!withCompanies || !companies.length) return base;
+
+    if (!companyJob) {
+      const started = buildCompanyNews({ followed: companies, onlyFollowed: true, manual: force, budget: LIMITS.budget })
+        .catch((e: unknown) => ({ ok: false, error: String(e) }))
+        .finally(() => {
+          if (companyJob === started) companyJob = null;
+        });
+      companyJob = started;
+    }
+    const company = await Promise.race([companyJob, new Promise((r) => setTimeout(() => r({ ok: true, pending: 'still searching in the background' }), COMPANY_WAIT_MS))]);
+    return { ...base, company };
   }
 
   return {

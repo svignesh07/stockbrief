@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react';
-import type { SavedStory, TimeWindow } from '../types';
+import type { SavedStory } from '../types';
 import { useApp } from '../hooks/useApp';
 import { navigate } from '../hooks/useRoute';
 import { EventCard } from '../components/EventCard';
-import { EmptyState, WindowTabs } from '../components/Common';
+import { EmptyState } from '../components/Common';
 import { TransactionFormModal } from '../components/Forms';
 import { ConfirmModal } from '../components/Modal';
 import { CompanyLogo } from '../components/CompanyLogo';
@@ -28,7 +28,6 @@ const VIEWS: Array<[View, string]> = [
 export function CompanyPage({ id }: { id: string }) {
   const { state, dispatch, events, isSaved, isRead, now, prices, cache } = useApp();
   const company = state.companies.find((c) => c.id === id);
-  const [window_, setWindow] = useState<TimeWindow>('48h');
   const [view, setView] = useState<View>('all');
   const [removing, setRemoving] = useState(false);
   const [txModal, setTxModal] = useState<{ id?: string } | null>(null);
@@ -38,9 +37,9 @@ export function CompanyPage({ id }: { id: string }) {
   const windowed = useMemo(
     () =>
       company
-        ? filterEvents(events, { ...DEFAULT_FILTERS, window: window_, symbol: company.symbol }, { now, isSaved, isRead })
+        ? filterEvents(events, { ...DEFAULT_FILTERS, window: '48h', symbol: company.symbol }, { now, isSaved, isRead })
         : [],
-    [events, company, window_, now, isSaved, isRead]
+    [events, company, now, isSaved, isRead]
   );
 
   if (!company) {
@@ -215,9 +214,9 @@ export function CompanyPage({ id }: { id: string }) {
       </section>
 
       <section aria-label="Company news">
-        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+        <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="font-semibold">News</h2>
-          <WindowTabs value={window_} onChange={setWindow} />
+          <span className="text-xs text-slate-500 dark:text-slate-400">Last 48 hours</span>
         </div>
         <p className="muted mb-2" data-testid="news-asof">
           {searchedAt

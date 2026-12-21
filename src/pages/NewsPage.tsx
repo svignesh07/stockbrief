@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import type { EventCategory, Importance, Relevance, Sentiment, TimeWindow } from '../types';
+import type { EventCategory, Importance, Relevance, Sentiment } from '../types';
 import { EVENT_CATEGORIES, IMPORTANCE_LEVELS, SENTIMENTS } from '../types';
 import { useApp } from '../hooks/useApp';
 import { EventCard } from '../components/EventCard';
@@ -36,15 +36,6 @@ export function NewsPage() {
           />
         </div>
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-          <div>
-            <label className="label" htmlFor="f-window">
-              Published
-            </label>
-            <select id="f-window" className="input" value={f.window} onChange={(e) => set({ window: e.target.value as TimeWindow })}>
-              <option value="24h">Last 24 hours</option>
-              <option value="48h">Last 48 hours</option>
-            </select>
-          </div>
           <div>
             <label className="label" htmlFor="f-company">
               Company

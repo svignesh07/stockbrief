@@ -37,8 +37,16 @@ export interface ShardIndex extends ProviderState {
 export const EMPTY_INDEX: ShardIndex = { generatedAt: null, lastRunAt: null, cooldownUntil: null, strikes: 0, companies: {} };
 
 export const LIMITS = {
-  /** Searches per provider per run (two providers: Google News and Bing News). 32 x 8 runs x 2 providers = 512 a day, just over the 500 companies, so every company is refreshed about once a day (the window is 48 h, so each is searched about twice inside it). 31 would be 496, four short. */
-  budget: 32,
+  /**
+   * Searches per run for Google News. Google throttled a run of 32 after 9 searches (HTTP 429), so it
+   * stays at 20 (20 x 8 runs = 160 a day).
+   */
+  budget: 20,
+  /**
+   * Searches per run for Bing News, which handled 32 per run without any throttling. 44 x 8 runs = 352 a day;
+   * with Google's 160 that is 512 a day, just over the 500 companies, so each is refreshed about once a day.
+   */
+  bingBudget: 44,
   /** A company is not searched again sooner than this. */
   minAgeMs: 6 * 3600 * 1000,
   /** Automatic runs closer together than this make no requests (a push right after a scheduled run). */

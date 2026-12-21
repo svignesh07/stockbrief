@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import type { Company, TimeWindow } from '../types';
+import type { Company } from '../types';
 import type { HoldingValue } from '../services/prices';
 import { formatSignedInr, formatSignedPct } from '../services/networth';
 import { calcPosition } from '../services/portfolio';
@@ -7,28 +7,6 @@ import { formatInr, formatNumber } from '../utils/format';
 import { navigate } from '../hooks/useRoute';
 import { ChevronRight, Newspaper } from './icons';
 import { CompanyLogo } from './CompanyLogo';
-
-export function WindowTabs({ value, onChange, options = ['24h', '48h'] }: { value: TimeWindow; onChange: (w: TimeWindow) => void; options?: TimeWindow[] }) {
-  const label: Record<TimeWindow, string> = { '24h': 'Last 24 hours', '48h': 'Last 48 hours', all: 'All news' };
-  return (
-    <div role="tablist" aria-label="Time window" className="inline-flex max-w-full overflow-x-auto rounded-lg border border-rule bg-paper p-0.5 dark:border-line-dark dark:bg-card-dark">
-      {options.map((o) => (
-        <button
-          key={o}
-          type="button"
-          role="tab"
-          aria-selected={value === o}
-          onClick={() => onChange(o)}
-          className={`min-h-9 whitespace-nowrap rounded-md px-3 text-xs font-medium ${
-            value === o ? 'bg-navy-700 text-white dark:bg-navy-500' : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-white/5'
-          }`}
-        >
-          {label[o]}
-        </button>
-      ))}
-    </div>
-  );
-}
 
 export function EmptyState({ title, children, actions }: { title: string; children?: ReactNode; actions?: ReactNode }) {
   return (

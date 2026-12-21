@@ -90,22 +90,36 @@ export async function buildSnapshot(opts: { log?: boolean; companies?: Company[]
   const collected: RawNewsItem[] = [];
   const reports: SourceReport[] = [];
 
-  let first = true;
+  // Feeds from different publishers are fetched in parallel; feeds from the SAME site are fetched one after
+  // another with a pause between them, so no site sees a burst. One request per feed per run. Company-specific
+  // searches live in scripts/fetch-company-news.ts (budgeted and throttle-safe).
+  const byHost = new Map<string, typeof SOURCES>();
   for (const def of SOURCES) {
     if (!def.inSnapshot || !def.url) continue;
-    if (!first) await sleep(FEED_PAUSE_MS);
-    first = false;
-    try {
-      // General market feeds only, one request per feed per run. Company-specific
-      // searches live in scripts/fetch-company-news.ts (budgeted and throttle-safe).
-      const xml = await getText(def.url);
-      const items: RawNewsItem[] = feedToRaw(xml, { sourceId: def.id, sourceName: def.name, sourceType: def.type }).items;
-      reports.push({ id: def.id, ok: true, count: items.length });
-      collected.push(...items);
-    } catch (e) {
-      reports.push({ id: def.id, ok: false, count: 0, error: (e as Error).message });
-    }
-    log(`[news] ${def.id}: ${reports[reports.length - 1]?.ok ? 'ok' : 'FAILED'} ${JSON.stringify(reports[reports.length - 1])}`);
+    const host = new URL(def.url).hostname.replace(/^www\./, '');
+    byHost.set(host, [...(byHost.get(host) ?? []), def]);
+  }
+  const results = new Map<string, { report: SourceReport; items: RawNewsItem[] }>();
+  await Promise.all(
+    [...byHost.values()].map(async (defs) => {
+      for (const [n, def] of defs.entries()) {
+        if (n > 0) await sleep(FEED_PAUSE_MS);
+        try {
+          const xml = await getText(def.url as string);
+          const items: RawNewsItem[] = feedToRaw(xml, { sourceId: def.id, sourceName: def.name, sourceType: def.type }).items;
+          results.set(def.id, { report: { id: def.id, ok: true, count: items.length }, items });
+        } catch (e) {
+          results.set(def.id, { report: { id: def.id, ok: false, count: 0, error: (e as Error).message }, items: [] });
+        }
+      }
+    })
+  );
+  for (const def of SOURCES) {
+    const r = results.get(def.id);
+    if (!r) continue;
+    reports.push(r.report);
+    collected.push(...r.items);
+    log(`[news] ${def.id}: ${r.report.ok ? 'ok' : 'FAILED'} ${JSON.stringify(r.report)}`);
   }
 
   // The general market feeds are kept whole (they are small): the app filters them
