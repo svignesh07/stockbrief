@@ -28,7 +28,7 @@ StockBrief is **not** a trading app and **not** a recommendation engine. It neve
 | De-duplication | Headline normalisation, synonym collapsing, token similarity, time window, period/figure guards. Five outlets on one incident become **one event** with five links; different events about the same company are **not** merged. |
 | Classification | Transparent keyword rules for priority (CRITICAL/HIGH/MEDIUM/LOW), sentiment (POSITIVE/NEGATIVE/NEUTRAL/MIXED) and 17 categories. Every card explains *why* it got its priority. **Rule-based, not AI.** |
 | Impact explanation | What happened, why it may matter, positive/negative implications, what to monitor, thesis relevance. Separates **verified facts** (official sources only), **media-reported claims** and **system-generated interpretation**. |
-| Company pages | Timeline, Important / Positive / Negative / Official / Industry / Saved views, 24h / 7d / 30d / all filters, thesis and notes. |
+| Company pages | Timeline, Important / Positive / Negative / Official / Industry / Saved views, 24h / 48h filters, thesis and notes. |
 | Search & filters | Company, headline, keyword, priority, sentiment, source, category, date, relevance, saved, unread. |
 | Data control | Export JSON, import JSON (validated, with confirmation), reset. |
 | Company logos | Each company shows its logo, loaded from **its own website** (no third-party logo service), with an initials fallback that always works offline. Add or change the website in the company form; turn logos off in Settings. Logos belong to their owners and are not bundled. |
@@ -87,22 +87,24 @@ A browser cannot read most news feeds directly: publishers do not send CORS head
 
 ### Company news for all of NIFTY 500 (throttle-safe)
 
-`scripts/fetch-company-news.ts` writes one small file per company (`public/data/news/<SYMBOL>.json`, newest 20 stories from the last 7 days) plus `news/index.json`. The app downloads only the files for companies you follow. Google News is searched gently, because shared runner IPs are easy to throttle:
+`scripts/fetch-company-news.ts` writes one small file per company (`public/data/news/<SYMBOL>.json`, newest 12 stories from the last 48 hours, chosen publishers only) plus `news/index.json`. The app downloads only the files for companies you follow. Google News is searched gently, because shared runner IPs are easy to throttle:
 
-- **Budget:** about 60 searches per run, stalest companies first (defaults and `config/priority-companies.json` first, capped at half the budget), so all 500 rotate through in about a day.
-- **Pace:** one request at a time with a random 2.5-4.5 s pause.
+- **Budget:** 12 searches per run, stalest companies first (defaults and `config/priority-companies.json` first, capped at half the budget), so all 500 rotate through in about five days.
+- **Pace:** one request at a time with a random 10-20 s pause.
 - **Stops at the first throttling signal** (HTTP 429/403/503 or a block page) and stays quiet for 6 h, doubling up to 48 h if it keeps happening. Shards already collected are never deleted.
 - **No repeats:** nothing is re-searched within 6 h, and back-to-back automatic runs (for example pushes) make no requests. The index and files are carried between runs in the Actions cache.
-- **First fill:** run the workflow manually ("Run workflow") with `company_news_budget` = 500 once (about 30 minutes) to fill every company at once; otherwise the rotation fills in over about a day.
+- **Slow fill:** coverage grows with every run; there is deliberately no "fetch all 500 now" option, because a burst is what gets an IP blocked (a first attempt was throttled after 17 searches at 2.5-4.5 s). Put the companies you care about in `config/priority-companies.json` (a list of symbols) to have them searched first.
 - Companies outside NIFTY 500 are searched only if listed in `config/extra-companies.json`:
 
 ```json
 [{ "name": "Example Ltd", "symbol": "EXAMPLE", "aliases": ["Example"], "industryKeywords": ["example sector"] }]
 ```
 
-### Fewer duplicate stories: publisher filter
+### Less noise: 48 hours, a few publishers
 
-Settings > Publishers keeps only the outlets you choose (default: The Hindu incl. BusinessLine, The Economic Times, Mint, Rediff.com, NDTV Profit, India Today). Others are hidden, not deleted; official sources such as RBI always show. The filter runs in the browser, so it changes nothing about what is fetched; the shard builder only gives your chosen publishers priority for the 20 slots per company.
+The same story is usually carried by dozens of outlets, so only these publishers are collected (`src/news/publishers.ts`): The Hindu (incl. BusinessLine), The Economic Times, Mint, Rediff.com, NDTV Profit and India Today. Stories from every other outlet are dropped when the news files are built, so they are never stored or downloaded. Official sources such as RBI are always kept. In Settings > Publishers you can untick any of the six.
+
+Only the last **48 hours** of news is collected and cached; the app's time filters are 24 hours and 48 hours.
 
 ---
 
@@ -125,7 +127,7 @@ Limits: delayed/end-of-day, NSE symbols only (a company without a price is count
 - **Impact text is generic per event type**, not analysis of the company.
 - De-duplication is deliberately conservative: it prefers showing an extra card over wrongly merging two events.
 - No background collection on Android when the app is closed. No push notifications or email (out of scope).
-- The service worker caches the app shell; news is cached in `localStorage` (last ~800 items, 45 days).
+- The service worker caches the app shell; news is cached in `localStorage` (last ~800 items, 48 hours).
 
 ## Privacy
 

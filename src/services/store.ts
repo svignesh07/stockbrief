@@ -23,7 +23,6 @@ export const DEFAULT_PREFS: Preferences = {
   briefingWindow: '24h',
   corsProxy: '',
   sources: {},
-  publisherFilter: true,
   publishers: DEFAULT_PUBLISHER_IDS,
 };
 
@@ -193,9 +192,9 @@ function sanitizePrefs(v: unknown): Preferences {
   if (v.theme === 'light' || v.theme === 'dark' || v.theme === 'system') p.theme = v.theme;
   if (typeof v.demoMode === 'boolean') p.demoMode = v.demoMode;
   if (typeof v.showLogos === 'boolean') p.showLogos = v.showLogos;
-  if (v.briefingWindow === '24h' || v.briefingWindow === '7d' || v.briefingWindow === '30d' || v.briefingWindow === 'all') p.briefingWindow = v.briefingWindow;
+  if (v.briefingWindow === '24h' || v.briefingWindow === '48h') p.briefingWindow = v.briefingWindow;
+  else if (v.briefingWindow === '7d' || v.briefingWindow === '30d' || v.briefingWindow === 'all') p.briefingWindow = '48h'; // older, longer windows no longer exist
   if (typeof v.corsProxy === 'string') p.corsProxy = v.corsProxy.trim();
-  if (typeof v.publisherFilter === 'boolean') p.publisherFilter = v.publisherFilter;
   if (Array.isArray(v.publishers)) p.publishers = v.publishers.filter((x): x is string => typeof x === 'string' && DEFAULT_PUBLISHER_IDS.includes(x));
   if (isObj(v.sources)) for (const [k, val] of Object.entries(v.sources)) if (typeof val === 'boolean') p.sources[k] = val;
   return p;

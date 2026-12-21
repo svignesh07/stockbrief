@@ -7,9 +7,9 @@
  *
  * Google News RSS is unofficial and shared GitHub runner IPs are easy to
  * throttle, so this is deliberately gentle (see src/news/schedule.ts):
- *  - a small budget per run (default 60 searches), stalest companies first, so
- *    all 500 are covered by rotation in about a day,
- *  - one request at a time, a random 2.5 - 4.5 s pause between them,
+ *  - a small budget per run (12 searches), stalest companies first, so
+ *    all 500 rotate through in about five days (followed and default companies sooner),
+ *  - one request at a time, a random 10 - 20 s pause between them,
  *  - stops at the FIRST throttling signal (HTTP 429/403/503 or a block page) and
  *    stays quiet for 6 h, doubling up to 48 h if it keeps happening,
  *  - back-to-back automatic runs make no requests; nothing is re-searched within 6 h.
@@ -36,19 +36,16 @@ const PRIORITY = resolve(ROOT, 'config/priority-companies.json');
 const UA = 'StockBriefBot/1.0 (personal, non-commercial headline reader; gentle: a few searches per run; respects robots/terms)';
 const SOURCE_ID = 'company-news';
 const SOURCE_NAME = 'Google News (company search)';
-const KEEP_DAYS = 7;
+const KEEP_DAYS = 2;
 const SEARCH_BASE = 'https://news.google.com/rss/search';
 
 /**
- * Cap a newest-first list at `max`, but let stories from the publishers readers
- * can choose (src/news/publishers.ts) claim the slots first. Otherwise a busy
- * week of syndicated copy from other outlets would push them out of the file.
- * Result is newest-first again.
+ * Keep only the publishers readers can choose (src/news/publishers.ts): the same
+ * story shows up on dozens of outlets, and storing them all is just noise and size.
+ * Input is newest-first; output is capped and newest-first.
  */
-export function keepPreferredFirst<T extends { sourceName: string; publishedAt: string }>(newestFirst: T[], max: number): T[] {
-  const preferred = newestFirst.filter((i) => publisherIdOf(i.sourceName));
-  const others = newestFirst.filter((i) => !publisherIdOf(i.sourceName));
-  return [...preferred.slice(0, max), ...others.slice(0, Math.max(0, max - preferred.length))].sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
+export function keepChosenPublishers<T extends { sourceName: string }>(newestFirst: T[], max: number): T[] {
+  return newestFirst.filter((i) => publisherIdOf(i.sourceName) !== null).slice(0, max);
 }
 
 export type FetchText = (url: string) => Promise<{ status: number; body: string }>;
@@ -167,7 +164,7 @@ export async function buildCompanyNews(opts: CompanyNewsOptions = {}): Promise<C
           return true;
         })
         .sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
-      items = keepPreferredFirst(items, LIMITS.maxItemsPerShard);
+      items = keepChosenPublishers(items, LIMITS.maxItemsPerShard);
 
       const file = shardFile(symbol);
       const fetchedAt = new Date(now()).toISOString();

@@ -19,7 +19,7 @@ export interface CollectOptions {
 }
 
 const MAX_CACHED_ITEMS = 800;
-const MAX_AGE_MS = 45 * 24 * 3600 * 1000;
+const MAX_AGE_MS = 48 * 3600 * 1000;
 
 /**
  * Run every enabled adapter in parallel. Each is wrapped so a failure becomes

@@ -159,7 +159,7 @@ export const rssAdapter: Adapter = async (def, ctx) => {
 
 export function googleNewsUrl(company: Pick<Company, 'name' | 'aliases'>, base = 'https://news.google.com/rss/search'): string {
   const phrase = aliasesFor(company)[0] ?? company.name;
-  const q = `"${phrase}" when:7d`;
+  const q = `"${phrase}" when:2d`;
   return `${base}?q=${encodeURIComponent(q)}&hl=en-IN&gl=IN&ceid=IN:en`;
 }
 

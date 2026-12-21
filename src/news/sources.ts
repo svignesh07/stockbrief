@@ -61,8 +61,8 @@ export const SOURCES: SourceDef[] = [
     url: 'data/news/index.json',
     directByDefault: true,
     inSnapshot: false,
-    description: 'One small file per NIFTY 500 company (newest stories from the last 7 days), built by the scheduled workflow from Google News searches. The app downloads only the files for companies you follow.',
-    limitation: 'Searched gently in rotation (about 60 companies per run, so every company is refreshed roughly once a day; your followed companies and the defaults go first). Each company shows when it was last searched. Companies outside NIFTY 500 are only covered if listed in config/extra-companies.json.',
+    description: 'One small file per NIFTY 500 company (newest stories from the last 48 hours, from your chosen publishers only), built by the scheduled workflow from Google News searches. The app downloads only the files for companies you follow.',
+    limitation: 'Searched gently in rotation (12 companies per run, one search every 10-20 seconds, so all 500 rotate through in about five days; the defaults and config/priority-companies.json go first). Each company shows when it was last searched. Companies outside NIFTY 500 are only covered if listed in config/extra-companies.json.',
   },
   {
     id: 'rbi-press',

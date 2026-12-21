@@ -21,7 +21,7 @@ export const DEFAULT_FILTERS: EventFilters = {
   sentiment: 'ALL',
   source: 'ALL',
   category: 'ALL',
-  window: '7d',
+  window: '48h',
   symbol: 'ALL',
   relevance: 'ALL',
   savedOnly: false,

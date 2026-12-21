@@ -9,7 +9,7 @@ import { collectNews, dataFreshness, EMPTY_CACHE } from '../news/collector';
 import { processNews } from '../news/pipeline';
 import type { PipelineResult } from '../news/pipeline';
 import { createDemoNews } from '../data/demoNews';
-import { filterByPublisher } from '../news/publishers';
+import { keepItem } from '../news/publishers';
 
 function getStorage(): KeyValueStorage | null {
   try {
@@ -64,8 +64,6 @@ export interface AppContextValue {
   cache: NewsCache;
   /** Delayed prices from the scheduled snapshot (null until loaded / when unavailable). */
   prices: PricesFile | null;
-  /** Stories hidden because their publisher is not among the chosen ones. */
-  hiddenByPublisher: number;
   loading: boolean;
   freshness: 'none' | 'fresh' | 'stale';
   refresh: (manual?: boolean) => Promise<void>;
@@ -224,10 +222,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     () => (state.prefs.demoMode ? [...cache.items, ...createDemoNews(Date.now())] : cache.items),
     [cache.items, state.prefs.demoMode]
   );
-  const { kept, hidden: hiddenByPublisher } = useMemo(
-    () => filterByPublisher(raw, { publisherFilter: state.prefs.publisherFilter, publishers: state.prefs.publishers }),
-    [raw, state.prefs.publisherFilter, state.prefs.publishers]
-  );
+  const kept = useMemo(() => raw.filter((i) => keepItem(i, { publishers: state.prefs.publishers })), [raw, state.prefs.publishers]);
   const processed = useMemo(() => processNews(kept, state.companies), [kept, state.companies]);
 
   const isSaved = useCallback(
@@ -286,7 +281,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
     pipeline: processed.stats,
     cache,
     prices,
-    hiddenByPublisher,
     loading,
     freshness: dataFreshness(cache, now),
     refresh,

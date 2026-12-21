@@ -42,9 +42,7 @@ export function NewsPage() {
             </label>
             <select id="f-window" className="input" value={f.window} onChange={(e) => set({ window: e.target.value as TimeWindow })}>
               <option value="24h">Last 24 hours</option>
-              <option value="7d">Last 7 days</option>
-              <option value="30d">Last 30 days</option>
-              <option value="all">All</option>
+              <option value="48h">Last 48 hours</option>
             </select>
           </div>
           <div>

@@ -123,7 +123,8 @@ export interface SavedStory {
 }
 
 export type ThemePreference = 'system' | 'light' | 'dark';
-export type TimeWindow = '24h' | '7d' | '30d' | 'all';
+/** News is only kept for 48 hours. 'all' means "no time filter" and is not offered in the UI. */
+export type TimeWindow = '24h' | '48h' | 'all';
 
 export interface Preferences {
   theme: ThemePreference;
@@ -135,9 +136,7 @@ export interface Preferences {
   corsProxy: string;
   /** Per-source enable overrides keyed by source id. */
   sources: Record<string, boolean>;
-  /** Hide stories from publishers other than the chosen ones (official sources are always kept). */
-  publisherFilter: boolean;
-  /** Chosen publisher ids (see src/news/publishers.ts). */
+  /** Publishers whose stories are shown (see src/news/publishers.ts). Only these are collected at all. */
   publishers: string[];
 }
 

@@ -3,13 +3,13 @@ import assert from 'node:assert/strict';
 import { mkdtemp, readFile, readdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { buildCompanyNews, keepPreferredFirst } from '../scripts/fetch-company-news';
+import { buildCompanyNews, keepChosenPublishers } from '../scripts/fetch-company-news';
 import type { ShardIndex } from '../src/news/schedule';
 
 const NOW = Date.parse('2026-12-21T10:00:00Z');
-const feed = (n: number, ageDays = 1) =>
+const feed = (n: number, ageDays = 0, outlet = 'Livemint') =>
   `<?xml version="1.0"?><rss><channel>${Array.from({ length: n }, (_, i) =>
-    `<item><title>Story ${i} - Mint</title><link>https://example.com/a${i}</link><pubDate>${new Date(NOW - (ageDays * 24 + i) * 3600e3).toUTCString()}</pubDate><description>d</description></item>`).join('')}</channel></rss>`;
+    `<item><title>Story ${i} - Mint</title><link>https://example.com/a${i}</link><pubDate>${new Date(NOW - (ageDays * 24 + i) * 3600e3).toUTCString()}</pubDate><description>d</description><source url="https://example.com">${outlet}</source></item>`).join('')}</channel></rss>`;
 
 const base = async (extra: object = {}) => ({
   outDir: await mkdtemp(join(tmpdir(), 'sb-news-')),
@@ -30,8 +30,15 @@ test('writes capped, fresh, deduped shards and an index', async () => {
   const syms = Object.keys(idx.companies);
   assert.equal(syms.length, 3);
   const shard = JSON.parse(await readFile(join(o.outDir, idx.companies[syms[0]].file), 'utf8'));
-  assert.equal(shard.items.length, 15, 'all 15 are within the cap');
+  assert.equal(shard.items.length, 12, 'capped at the per-company limit');
   assert.ok(Date.parse(shard.items[0].publishedAt) >= Date.parse(shard.items[9].publishedAt), 'newest first');
+});
+
+test('drops stories from publishers that are not chosen', async () => {
+  const o = await base({ budget: 1, fetchText: async () => ({ status: 200, body: feed(5, 0, 'Trade Brains') }) });
+  await buildCompanyNews(o);
+  const idx = await readIndex(o.outDir);
+  assert.equal(Object.values(idx.companies)[0].count, 0);
 });
 
 test('caps a shard at the per-company limit', async () => {
@@ -39,11 +46,11 @@ test('caps a shard at the per-company limit', async () => {
   await buildCompanyNews(o);
   const idx = await readIndex(o.outDir);
   const shard = JSON.parse(await readFile(join(o.outDir, Object.values(idx.companies)[0].file), 'utf8'));
-  assert.equal(shard.items.length, 20);
+  assert.equal(shard.items.length, 12);
 });
 
-test('drops stories older than 7 days', async () => {
-  const o = await base({ budget: 1, fetchText: async () => ({ status: 200, body: feed(4, 9) }) });
+test('drops stories older than 48 hours', async () => {
+  const o = await base({ budget: 1, fetchText: async () => ({ status: 200, body: feed(4, 3) }) });
   await buildCompanyNews(o);
   const idx = await readIndex(o.outDir);
   assert.equal(Object.values(idx.companies)[0].count, 0);
@@ -121,16 +128,14 @@ test('followed companies are searched first and capped by the priority share', a
   void writeFile;
 });
 
-test('chosen publishers keep their slots even when other outlets are newer', () => {
-  const at = (h: number) => new Date(NOW - h * 3600e3).toISOString();
+test('only the chosen publishers are kept, newest first, capped', () => {
   const list = [
-    ...Array.from({ length: 30 }, (_, i) => ({ sourceName: `Other ${i}`, publishedAt: at(i + 1) })),
-    { sourceName: 'Livemint', publishedAt: at(60) },
-    { sourceName: 'The Hindu', publishedAt: at(70) },
+    { sourceName: 'Whatever Daily' },
+    { sourceName: 'Livemint' },
+    { sourceName: 'Trade Brains' },
+    { sourceName: 'The Hindu' },
+    { sourceName: 'NDTV Profit' },
   ];
-  const out = keepPreferredFirst(list, 20);
-  assert.equal(out.length, 20);
-  assert.ok(out.some((i) => i.sourceName === 'Livemint') && out.some((i) => i.sourceName === 'The Hindu'));
-  assert.ok(Date.parse(out[0].publishedAt) >= Date.parse(out[19].publishedAt), 'newest first');
-  assert.equal(keepPreferredFirst(list, 2).length, 2);
+  assert.deepEqual(keepChosenPublishers(list, 10).map((i) => i.sourceName), ['Livemint', 'The Hindu', 'NDTV Profit']);
+  assert.equal(keepChosenPublishers(list, 2).length, 2);
 });

@@ -18,7 +18,7 @@ const STATE_STYLE: Record<SourceStatus['state'], string> = {
 };
 
 export function SettingsPage() {
-  const { state, dispatch, cache, resetAll, refresh, loading, persistOk, hiddenByPublisher } = useApp();
+  const { state, dispatch, cache, resetAll, refresh, loading, persistOk } = useApp();
   const fileRef = useRef<HTMLInputElement>(null);
   const [message, setMessage] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
   const [pendingImport, setPendingImport] = useState<AppState | null>(null);
@@ -104,21 +104,16 @@ export function SettingsPage() {
 
       <section className="card" aria-label="Publishers">
         <h2 className="font-semibold">Publishers</h2>
-        <p className="muted mt-1">The same story is often carried by dozens of outlets. Keep only the publishers you trust and the rest are hidden (never deleted, so you can switch back any time). Official sources such as RBI are always shown.</p>
-        <label className="mt-3 flex items-center gap-2 text-sm">
-          <input type="checkbox" checked={state.prefs.publisherFilter} onChange={(e) => dispatch({ type: 'prefs/set', patch: { publisherFilter: e.target.checked } })} data-testid="publisher-filter" />
-          Only show stories from the publishers below
-        </label>
-        <ul className="mt-2 grid gap-1.5 sm:grid-cols-2" aria-label="Chosen publishers">
+        <p className="muted mt-1">The same story is often carried by dozens of outlets, so only these publishers are collected, and only the last 48 hours of news is kept. Untick any of them to stop seeing it. Official sources such as RBI are always shown.</p>
+        <ul className="mt-3 grid gap-1.5 sm:grid-cols-2" aria-label="Chosen publishers">
           {PUBLISHERS.map((p) => {
             const on = state.prefs.publishers.includes(p.id);
             return (
               <li key={p.id}>
-                <label className={`flex min-h-11 items-center gap-2 rounded-xl border border-slate-200 px-3 text-sm dark:border-line-dark ${state.prefs.publisherFilter ? '' : 'opacity-50'}`}>
+                <label className="flex min-h-11 items-center gap-2 rounded-xl border border-slate-200 px-3 text-sm dark:border-line-dark">
                   <input
                     type="checkbox"
                     checked={on}
-                    disabled={!state.prefs.publisherFilter}
                     onChange={(e) => dispatch({ type: 'prefs/set', patch: { publishers: e.target.checked ? [...state.prefs.publishers, p.id] : state.prefs.publishers.filter((x) => x !== p.id) } })}
                   />
                   {p.name}
@@ -127,11 +122,6 @@ export function SettingsPage() {
             );
           })}
         </ul>
-        {state.prefs.publisherFilter && (
-          <p className="muted mt-2" data-testid="publisher-hidden">
-            {hiddenByPublisher} collected {hiddenByPublisher === 1 ? 'story is' : 'stories are'} hidden because of this filter.
-          </p>
-        )}
       </section>
 
       <section className="card" aria-label="News sources">

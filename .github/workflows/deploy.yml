@@ -8,11 +8,6 @@ on:
   schedule:
     - cron: '17 */3 * * *' # every 3 hours (GitHub may delay scheduled runs)
   workflow_dispatch:
-    inputs:
-      company_news_budget:
-        description: 'Company news searches this run (default 60). Use 500 once to fill every NIFTY 500 company (about 30 minutes, one request every 2.5-4.5 s; stops at the first throttling response).'
-        required: false
-        default: '60'
 
 permissions:
   contents: read
@@ -66,9 +61,7 @@ jobs:
       - name: Fetch company news (throttle-safe, optional)
         run: npm run fetch-company-news
         continue-on-error: true
-        timeout-minutes: 45
-        env:
-          COMPANY_NEWS_BUDGET: ${{ inputs.company_news_budget }}
+        timeout-minutes: 15
       # Save even if a later step fails or the run is cancelled by a newer push,
       # so collected shards and cool-downs are never lost.
       - name: Save fetched data

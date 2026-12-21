@@ -26,9 +26,9 @@ const VIEWS: Array<[View, string]> = [
 ];
 
 export function CompanyPage({ id }: { id: string }) {
-  const { state, dispatch, events, isSaved, isRead, now, prices, cache, hiddenByPublisher } = useApp();
+  const { state, dispatch, events, isSaved, isRead, now, prices, cache } = useApp();
   const company = state.companies.find((c) => c.id === id);
-  const [window_, setWindow] = useState<TimeWindow>('30d');
+  const [window_, setWindow] = useState<TimeWindow>('48h');
   const [view, setView] = useState<View>('all');
   const [removing, setRemoving] = useState(false);
   const [txModal, setTxModal] = useState<{ id?: string } | null>(null);
@@ -221,8 +221,8 @@ export function CompanyPage({ id }: { id: string }) {
         </div>
         <p className="muted mb-2" data-testid="news-asof">
           {searchedAt
-            ? `Company news last collected ${timeAgo(searchedAt, now)} (${formatDateTime(searchedAt)}). It refreshes in rotation, so quieter companies can be up to about a day behind.`
-            : 'No dedicated company search has been collected for this company yet. The scheduled run searches NIFTY 500 companies in rotation, so this one is picked up within about a day; companies outside NIFTY 500 only show market-feed mentions.'}
+            ? `Company news last collected ${timeAgo(searchedAt, now)} (${formatDateTime(searchedAt)}). It refreshes in rotation, so companies can be several days behind.`
+            : 'No dedicated company search has been collected for this company yet. The scheduled run searches NIFTY 500 companies in rotation, so this one is picked up within about five days; companies outside NIFTY 500 only show market-feed mentions.'}
         </p>
         <div role="tablist" aria-label="News view" className="mb-3 flex gap-1.5 overflow-x-auto pb-1">
           {VIEWS.map(([v, label]) => (
@@ -243,10 +243,9 @@ export function CompanyPage({ id }: { id: string }) {
           <EmptyState title="Nothing here for this period">
             {events.length === 0
               ? 'No news has been collected yet. Use Refresh news on the Home screen.'
-              : (searchedAt
-                  ? 'No story about this company in the collected news. Nothing was published about it in the last 7 days, or try a longer time window or a different view.'
-                  : 'No story about this company in the collected news yet. Try a longer time window or a different view.') +
-                (hiddenByPublisher > 0 && state.prefs.publisherFilter ? ' Stories from publishers you did not choose are hidden; change this in Settings > Publishers.' : '')}
+              : searchedAt
+                ? 'No story about this company from your chosen publishers in the last 48 hours. Quiet is normal for smaller companies.'
+                : 'No story about this company in the collected news yet. Try the other view.'}
           </EmptyState>
         ) : (
           <div className="space-y-3">

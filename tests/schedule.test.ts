@@ -26,7 +26,7 @@ test('rotation: every company is covered within ceil(500 / budget) runs', () => 
   let now = NOW;
   const covered = new Set<string>();
   let runs = 0;
-  while (covered.size < universe.length && runs < 30) {
+  while (covered.size < universe.length && runs < 100) {
     for (const s of planRun({ universe, index, now })) {
       index.companies[s] = { file: `${s}.json`, fetchedAt: new Date(now).toISOString(), count: 1 };
       covered.add(s);
@@ -35,7 +35,7 @@ test('rotation: every company is covered within ceil(500 / budget) runs', () => 
     runs++;
   }
   assert.equal(covered.size, 500);
-  assert.equal(runs, Math.ceil(500 / LIMITS.budget)); // 9 runs = 27 hours
+  assert.equal(runs, Math.ceil(500 / LIMITS.budget)); // 42 runs of 12 = about 5 days at 8 runs a day
 });
 
 test('companies searched recently are skipped; the stalest come first', () => {
@@ -80,8 +80,8 @@ test('throttling is recognised from the status or from a block page served as 20
 });
 
 test('jitter stays inside its bounds', () => {
-  assert.equal(jitter(2500, 4500, () => 0), 2500);
-  assert.equal(jitter(2500, 4500, () => 1), 4500);
+  assert.equal(jitter(LIMITS.delayMinMs, LIMITS.delayMaxMs, () => 0), LIMITS.delayMinMs);
+  assert.equal(jitter(LIMITS.delayMinMs, LIMITS.delayMaxMs, () => 1), LIMITS.delayMaxMs);
   for (let i = 0; i < 50; i++) {
     const j = jitter();
     assert.ok(j >= LIMITS.delayMinMs && j <= LIMITS.delayMaxMs);

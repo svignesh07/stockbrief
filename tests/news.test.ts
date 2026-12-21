@@ -211,8 +211,7 @@ test('filtering by every dimension', () => {
   const f = (p: Partial<typeof DEFAULT_FILTERS>) => filterEvents(events, { ...DEFAULT_FILTERS, window: 'all', ...p }, ctx);
   assert.equal(f({}).length, 4);
   assert.equal(f({ window: '24h' }).length, 2);
-  assert.equal(f({ window: '7d' }).length, 3);
-  assert.equal(f({ window: '30d' }).length, 4);
+  assert.equal(f({ window: '48h' }).length, 3, 'the item exactly 48 h old is inside, the 20-day-old one is not');
   assert.equal(f({ importance: 'CRITICAL' }).length, 1);
   assert.equal(f({ sentiment: 'NEGATIVE' }).every((e) => e.sentiment === 'NEGATIVE'), true);
   assert.equal(f({ source: 'ET' }).length, 2);
@@ -333,8 +332,8 @@ test('briefing sentence is derived from real events only', () => {
   assert.equal(b.headline, 'One issue needs your attention in the last 24 hours.');
   assert.match(b.lines[0]!, /^Bank of Maharashtra: security incident, critical priority, negative\. Latest: Bank of Maharashtra reports cyber incident, services disrupted$/);
   assert.deepEqual(b.counts, { total: 2, high: 1, positive: 0, negative: 1 });
-  const quiet = buildBriefing(processNews([raw('Bank of Maharashtra opens new branch in Pune')], companies).events, companies, '7d');
-  assert.match(quiet.headline, /^Nothing needs your attention in the last 7 days\. One routine story to skim\.$/);
+  const quiet = buildBriefing(processNews([raw('Bank of Maharashtra opens new branch in Pune')], companies).events, companies, '48h');
+  assert.match(quiet.headline, /^Nothing needs your attention in the last 48 hours\. One routine story to skim\.$/);
 });
 
 test('many reports of one incident roll up into a single briefing storyline', () => {

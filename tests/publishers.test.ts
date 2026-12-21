@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_PUBLISHER_IDS, filterByPublisher, keepItem, publisherIdOf } from '../src/news/publishers';
+import { DEFAULT_PUBLISHER_IDS, keepItem, publisherIdOf } from '../src/news/publishers';
 import { sanitizeState } from '../src/services/store';
 
 const item = (sourceName: string, sourceType: 'journalism' | 'official' = 'journalism', demo = false) => ({ sourceName, sourceType, demo });
-const on = { publisherFilter: true, publishers: DEFAULT_PUBLISHER_IDS };
+const on = { publishers: DEFAULT_PUBLISHER_IDS };
 
 test('recognises the chosen publishers by their usual names', () => {
   assert.equal(publisherIdOf('The Hindu'), 'the-hindu');
@@ -27,26 +27,26 @@ test('does not confuse similar names', () => {
   assert.equal(publisherIdOf('LinkedIn'), null);
 });
 
-test('filter keeps chosen publishers, official sources and demo items, hides the rest', () => {
+test('keeps chosen publishers, official sources and demo items, drops the rest', () => {
   const items = [item('The Economic Times'), item('Livemint'), item('LinkedIn'), item('The Indian Express'), item('RBI press releases', 'official'), item('Whatever', 'journalism', true)];
-  const { kept, hidden } = filterByPublisher(items, on);
-  assert.deepEqual(kept.map((i) => i.sourceName), ['The Economic Times', 'Livemint', 'RBI press releases', 'Whatever']);
-  assert.equal(hidden, 2);
+  assert.deepEqual(items.filter((i) => keepItem(i, on)).map((i) => i.sourceName), ['The Economic Times', 'Livemint', 'RBI press releases', 'Whatever']);
 });
 
-test('an unchecked publisher is hidden; turning the filter off shows everything', () => {
-  assert.equal(keepItem(item('Livemint'), { publisherFilter: true, publishers: ['rediff'] }), false);
-  const all = filterByPublisher([item('LinkedIn'), item('Livemint')], { publisherFilter: false, publishers: [] });
-  assert.equal(all.kept.length, 2);
-  assert.equal(all.hidden, 0);
+test('an unticked publisher is hidden', () => {
+  assert.equal(keepItem(item('Livemint'), { publishers: ['rediff'] }), false);
+  assert.equal(keepItem(item('Rediff.com'), { publishers: ['rediff'] }), true);
 });
 
 test('saved preferences without the new fields default to the five publishers, and junk ids are dropped', () => {
   const base = { version: 1, companies: [], saved: {}, read: {} };
   const old = sanitizeState({ ...base, prefs: { theme: 'dark' } });
-  assert.equal(old?.prefs.publisherFilter, true);
-  assert.deepEqual(old?.prefs.publishers, DEFAULT_PUBLISHER_IDS);
-  const odd = sanitizeState({ ...base, prefs: { publishers: ['mint', 'nope', 5], publisherFilter: false } });
+    assert.deepEqual(old?.prefs.publishers, DEFAULT_PUBLISHER_IDS);
+  const odd = sanitizeState({ ...base, prefs: { publishers: ['mint', 'nope', 5] } });
   assert.deepEqual(odd?.prefs.publishers, ['mint']);
-  assert.equal(odd?.prefs.publisherFilter, false);
+});
+
+test('older, longer time windows in saved preferences fall back to 48 hours', () => {
+  const base = { version: 1, companies: [], saved: {}, read: {} };
+  for (const w of ['7d', '30d', 'all']) assert.equal(sanitizeState({ ...base, prefs: { briefingWindow: w } })?.prefs.briefingWindow, '48h');
+  assert.equal(sanitizeState({ ...base, prefs: { briefingWindow: '24h' } })?.prefs.briefingWindow, '24h');
 });

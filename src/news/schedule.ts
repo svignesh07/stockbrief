@@ -32,16 +32,16 @@ export const EMPTY_INDEX: ShardIndex = { generatedAt: null, lastRunAt: null, coo
 
 export const LIMITS = {
   /** Searches per run. 60 searches x ~3.5 s = about 3.5 minutes. */
-  budget: 60,
+  budget: 12,
   /** A company is not searched again sooner than this. */
   minAgeMs: 6 * 3600 * 1000,
   /** Automatic runs closer together than this make no requests (a push right after a scheduled run). */
   minGapMs: 2 * 3600 * 1000,
   /** Random pause between two searches. */
-  delayMinMs: 2500,
-  delayMaxMs: 4500,
+  delayMinMs: 10_000,
+  delayMaxMs: 20_000,
   /** Stories kept per company. */
-  maxItemsPerShard: 20,
+  maxItemsPerShard: 12,
   /** Stop the run after this many failures in a row (network trouble, odd answers). */
   maxConsecutiveFailures: 4,
   /** Share of the budget that "priority" companies may use, so the long tail keeps rotating. */

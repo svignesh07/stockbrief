@@ -1,9 +1,10 @@
 import type { RawNewsItem } from '../types';
 
 /**
- * The same story is usually published by dozens of outlets. These are the
- * publishers a reader can choose to keep; everything else is hidden (not
- * deleted) while the filter is on. Official sources (RBI) are never hidden.
+ * The same story is usually published by dozens of outlets. Only these
+ * publishers are collected (everything else is dropped when the news files
+ * are built); a reader can untick any of them. Official sources (RBI) are
+ * always kept.
  *
  * Google News reports the publisher name per story, e.g. "Livemint",
  * "The Hindu BusinessLine", "NDTV Profit". Matching is by name prefix so
@@ -34,19 +35,12 @@ export function publisherIdOf(sourceName: string): string | null {
 }
 
 export interface PublisherPrefs {
-  publisherFilter: boolean;
   publishers: string[];
 }
 
+/** Stories from a publisher that is not chosen are not collected at all; unticking one here hides its stories. */
 export function keepItem(item: Pick<RawNewsItem, 'sourceName' | 'sourceType' | 'demo'>, prefs: PublisherPrefs): boolean {
-  if (!prefs.publisherFilter) return true;
   if (item.sourceType === 'official' || item.demo) return true;
   const id = publisherIdOf(item.sourceName);
   return id !== null && prefs.publishers.includes(id);
-}
-
-export function filterByPublisher<T extends Pick<RawNewsItem, 'sourceName' | 'sourceType' | 'demo'>>(items: T[], prefs: PublisherPrefs): { kept: T[]; hidden: number } {
-  if (!prefs.publisherFilter) return { kept: items, hidden: 0 };
-  const kept = items.filter((i) => keepItem(i, prefs));
-  return { kept, hidden: items.length - kept.length };
 }

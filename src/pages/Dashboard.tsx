@@ -17,7 +17,7 @@ import { SNAPSHOT_REFRESH_HOURS } from '../news/sources';
 const RANK = { CRITICAL: 0, HIGH: 1, MEDIUM: 2, LOW: 3 } as const;
 
 export function Dashboard() {
-  const { state, dispatch, events, now, cache, loading, refresh, freshness, prices, hiddenByPublisher } = useApp();
+  const { state, dispatch, events, now, cache, loading, refresh, freshness, prices } = useApp();
   const window_ = state.prefs.briefingWindow;
   const today = new Date(now);
 
@@ -76,12 +76,6 @@ export function Dashboard() {
           <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400" data-testid="refresh-cadence">
             The news feed is rebuilt automatically every {SNAPSHOT_REFRESH_HOURS} hours. Refresh news loads the latest copy; it cannot be newer than that.
           </p>
-          {state.prefs.publisherFilter && (
-            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400" data-testid="publisher-note">
-              Showing {state.prefs.publishers.length} chosen {state.prefs.publishers.length === 1 ? 'publisher' : 'publishers'}
-              {hiddenByPublisher > 0 && <>, {hiddenByPublisher} other {hiddenByPublisher === 1 ? 'story' : 'stories'} hidden</>}. <a className="underline" href="#/settings">Change</a>
-            </p>
-          )}
         </div>
         <button type="button" className="btn btn-primary shrink-0" onClick={() => void refresh(true)} disabled={loading} data-testid="refresh">
           <RefreshCw size={16} className={loading ? 'animate-spin' : ''} />
@@ -110,7 +104,7 @@ export function Dashboard() {
           <Figure value={briefing.counts.negative} label="negative" dot="loss" />
         </div>
         <div className="mt-3">
-          <WindowTabs value={window_} onChange={(w) => dispatch({ type: 'prefs/set', patch: { briefingWindow: w } })} options={['24h', '7d', '30d']} />
+          <WindowTabs value={window_} onChange={(w) => dispatch({ type: 'prefs/set', patch: { briefingWindow: w } })} options={['24h', '48h']} />
         </div>
         <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
           Counts are de-duplicated events about companies you track, not articles. Sector-only stories are on the News page.

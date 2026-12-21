@@ -8,8 +8,8 @@ import { navigate } from '../hooks/useRoute';
 import { ChevronRight, Newspaper } from './icons';
 import { CompanyLogo } from './CompanyLogo';
 
-export function WindowTabs({ value, onChange, options = ['24h', '7d', '30d', 'all'] }: { value: TimeWindow; onChange: (w: TimeWindow) => void; options?: TimeWindow[] }) {
-  const label: Record<TimeWindow, string> = { '24h': 'Last 24 hours', '7d': 'Last 7 days', '30d': 'Last 30 days', all: 'All news' };
+export function WindowTabs({ value, onChange, options = ['24h', '48h'] }: { value: TimeWindow; onChange: (w: TimeWindow) => void; options?: TimeWindow[] }) {
+  const label: Record<TimeWindow, string> = { '24h': 'Last 24 hours', '48h': 'Last 48 hours', all: 'All news' };
   return (
     <div role="tablist" aria-label="Time window" className="inline-flex max-w-full overflow-x-auto rounded-lg border border-rule bg-paper p-0.5 dark:border-line-dark dark:bg-card-dark">
       {options.map((o) => (

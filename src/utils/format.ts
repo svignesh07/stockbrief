@@ -48,6 +48,5 @@ export function greeting(d: Date): string {
 
 export const WINDOW_MS = {
   '24h': 24 * 3600 * 1000,
-  '7d': 7 * 24 * 3600 * 1000,
-  '30d': 30 * 24 * 3600 * 1000,
+  '48h': 48 * 3600 * 1000,
 } as const;

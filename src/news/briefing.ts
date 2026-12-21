@@ -10,7 +10,7 @@ const WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eig
 const RANK = { CRITICAL: 0, HIGH: 1, MEDIUM: 2, LOW: 3 } as const;
 
 export function windowPhrase(w: TimeWindow): string {
-  return w === '24h' ? 'in the last 24 hours' : w === '7d' ? 'in the last 7 days' : w === '30d' ? 'in the last 30 days' : 'overall';
+  return w === '24h' ? 'in the last 24 hours' : w === '48h' ? 'in the last 48 hours' : 'overall';
 }
 
 /** Categories that outlets use interchangeably for the same incident are rolled into one topic. */

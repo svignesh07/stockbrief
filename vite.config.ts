@@ -8,6 +8,7 @@ import { buildIndices } from './scripts/fetch-indices';
 import { buildPrices } from './scripts/fetch-prices';
 import { buildSnapshot, SNAPSHOT_FILE } from './scripts/fetch-news';
 import { buildCompanyNews } from './scripts/fetch-company-news';
+import { LIMITS } from './src/news/schedule';
 
 /**
  * Dev-only helper. Browsers cannot read most news feeds (no CORS), so a Node
@@ -40,7 +41,7 @@ function devNews(): Plugin {
     while (running) await running.catch(() => undefined);
     const job = (async () => {
       const general = !force && (await ageMs()) < MAX_AGE_MS ? { ok: true, skipped: 'snapshot is recent' } : await buildSnapshot({ log: true });
-      const company = withCompanies ? await buildCompanyNews({ followed: companies, manual: force, budget: 40 }) : undefined;
+      const company = withCompanies ? await buildCompanyNews({ followed: companies, manual: force, budget: LIMITS.budget }) : undefined;
       return { ok: true, general, company };
     })().finally(() => {
       if (running === job) running = null;

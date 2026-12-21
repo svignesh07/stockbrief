@@ -15,6 +15,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createDefaultCompanies } from '../src/data/defaultCompanies';
 import { feedToRaw } from '../src/news/parsers/rss';
 import { SOURCES } from '../src/news/sources';
+import { DEFAULT_PUBLISHER_IDS, keepItem } from '../src/news/publishers';
 import { canonicalUrl } from '../src/utils/id';
 import type { Company, RawNewsItem } from '../src/types';
 
@@ -23,8 +24,8 @@ const OUT = resolve(ROOT, 'public/data/news-feed.json');
 const EXTRA = resolve(ROOT, 'config/extra-companies.json');
 const UA = 'StockBriefBot/1.0 (personal, non-commercial headline reader; respects robots/terms)';
 const TIMEOUT_MS = 20000;
-const KEEP_DAYS = 30;
-const MAX_ITEMS = 600;
+const KEEP_DAYS = 2;
+const MAX_ITEMS = 300;
 
 export interface SourceReport {
   id: string;
@@ -107,6 +108,7 @@ export async function buildSnapshot(opts: { log?: boolean; companies?: Company[]
   const seen = new Set<string>();
   const relevant = collected
     .filter((i) => Date.parse(i.publishedAt) >= cutoff)
+    .filter((i) => keepItem(i, { publishers: DEFAULT_PUBLISHER_IDS }))
     .filter((i) => {
       const k = canonicalUrl(i.url);
       if (seen.has(k)) return false;
