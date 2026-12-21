@@ -1,0 +1,121 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+  Design tokens.
+  Chalk-and-ink palette: a cool grey-green page, ink-blue text, one indigo for
+  actions, brass for warnings, and red/green reserved for loss/gain meaning.
+  Type: a serif display stack for headlines and the briefing sentence (system
+  fonts only - no downloads, works offline), system sans for the interface.
+*/
+@theme {
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Helvetica Neue", Arial, sans-serif;
+  --font-display: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", "Noto Serif", Georgia, serif;
+
+  /* indigo scale (kept under the `navy` name used across components) */
+  --color-navy-50: #f0f2fa;
+  --color-navy-100: #dee3f4;
+  --color-navy-200: #bfc8ea;
+  --color-navy-300: #98a6db;
+  --color-navy-400: #6f82c9;
+  --color-navy-500: #4a5fb3;
+  --color-navy-600: #36489a;
+  --color-navy-700: #2b3a83;
+  --color-navy-800: #222f6b;
+  --color-navy-900: #1b2556;
+  --color-navy-950: #0e1522;
+
+  --color-chalk: #f2f4f1;
+  --color-paper: #fbfcfa;
+  --color-ink: #17233a;
+  --color-rule: #d5dad3;
+  --color-brass: #9a6f10;
+  --color-gain: #1b7a4b;
+  --color-loss: #b3261e;
+
+  --color-page-dark: #0e1522;
+  --color-card-dark: #151f32;
+  --color-line-dark: #26324a;
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    color-scheme: light;
+  }
+  html.dark {
+    color-scheme: dark;
+  }
+  body {
+    @apply bg-chalk text-ink antialiased dark:bg-page-dark dark:text-slate-100;
+    font-family: var(--font-sans);
+    font-feature-settings: "tnum" 1, "kern" 1;
+  }
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    letter-spacing: -0.01em;
+  }
+  a,
+  button,
+  input,
+  select,
+  textarea,
+  summary {
+    @apply focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-navy-600 dark:focus-visible:outline-navy-300;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+@layer components {
+  /* Flat surface: hairline border, no shadow. */
+  .card {
+    @apply rounded-[10px] border border-rule bg-paper p-4 dark:border-line-dark dark:bg-card-dark;
+  }
+  .btn {
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border px-3.5 py-2 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-primary {
+    @apply border-navy-700 bg-navy-700 text-white hover:bg-navy-800 dark:border-navy-400 dark:bg-navy-500 dark:hover:bg-navy-400;
+  }
+  .btn-ghost {
+    @apply border-rule bg-transparent text-ink hover:bg-black/5 dark:border-line-dark dark:text-slate-100 dark:hover:bg-white/5;
+  }
+  .btn-danger {
+    @apply border-red-300 bg-transparent text-loss hover:bg-red-50 dark:border-red-900 dark:text-red-300 dark:hover:bg-red-950;
+  }
+  .btn-sm {
+    @apply min-h-9 px-2.5 py-1 text-xs;
+  }
+  .input {
+    @apply w-full rounded-lg border border-rule bg-white px-3 py-2.5 text-base text-ink placeholder:text-slate-400 dark:border-line-dark dark:bg-page-dark dark:text-slate-100 sm:text-sm;
+  }
+  .label {
+    @apply mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400;
+  }
+  /* Small status tag: sentence case, no tracking. */
+  .chip {
+    @apply inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium leading-5;
+  }
+  .section-title {
+    @apply mb-3 mt-8 flex items-baseline justify-between border-b border-rule pb-2 text-xl font-semibold dark:border-line-dark;
+    font-family: var(--font-display);
+  }
+  .muted {
+    @apply text-sm text-slate-600 dark:text-slate-400;
+  }
+  .link {
+    @apply text-navy-700 underline underline-offset-2 hover:text-navy-900 dark:text-navy-200 dark:hover:text-white;
+  }
+}
+

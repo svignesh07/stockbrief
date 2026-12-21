@@ -1,0 +1,297 @@
+import { useMemo, useState } from 'react';
+import type { SavedStory, TimeWindow } from '../types';
+import { useApp } from '../hooks/useApp';
+import { navigate } from '../hooks/useRoute';
+import { EventCard } from '../components/EventCard';
+import { EmptyState, WindowTabs } from '../components/Common';
+import { CompanyFormModal, TransactionFormModal } from '../components/Forms';
+import { ConfirmModal } from '../components/Modal';
+import { CompanyLogo } from '../components/CompanyLogo';
+import { ArrowLeft, Bookmark, ExternalLink, Pencil, Plus, Trash2 } from '../components/icons';
+import { calcPosition } from '../services/portfolio';
+import { filterEvents, DEFAULT_FILTERS } from '../news/filters';
+import { formatInr, formatNumber, timeAgo } from '../utils/format';
+
+type View = 'all' | 'important' | 'positive' | 'negative' | 'official' | 'industry' | 'saved';
+const VIEWS: Array<[View, string]> = [
+  ['all', 'Timeline'],
+  ['important', 'Important'],
+  ['positive', 'Positive'],
+  ['negative', 'Negative'],
+  ['official', 'Official'],
+  ['industry', 'Industry'],
+  ['saved', 'Saved'],
+];
+
+export function CompanyPage({ id }: { id: string }) {
+  const { state, dispatch, events, isSaved, isRead, now } = useApp();
+  const company = state.companies.find((c) => c.id === id);
+  const [window_, setWindow] = useState<TimeWindow>('30d');
+  const [view, setView] = useState<View>('all');
+  const [editing, setEditing] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  const [txModal, setTxModal] = useState<{ id?: string } | null>(null);
+
+  const windowed = useMemo(
+    () =>
+      company
+        ? filterEvents(events, { ...DEFAULT_FILTERS, window: window_, symbol: company.symbol }, { now, isSaved, isRead })
+        : [],
+    [events, company, window_, now, isSaved, isRead]
+  );
+
+  if (!company) {
+    return (
+      <EmptyState
+        title="Company not found"
+        actions={
+          <button type="button" className="btn btn-primary" onClick={() => navigate('/portfolio')}>
+            Back to portfolio
+          </button>
+        }
+      >
+        It may have been removed.
+      </EmptyState>
+    );
+  }
+
+  const direct = windowed.filter((e) => e.symbols.includes(company.symbol));
+  const industry = windowed.filter((e) => !e.symbols.includes(company.symbol));
+  const lists: Record<View, typeof windowed> = {
+    all: direct,
+    important: direct.filter((e) => e.importance === 'CRITICAL' || e.importance === 'HIGH'),
+    positive: direct.filter((e) => e.sentiment === 'POSITIVE'),
+    negative: direct.filter((e) => e.sentiment === 'NEGATIVE'),
+    official: direct.filter((e) => e.hasOfficial),
+    industry,
+    saved: windowed.filter((e) => isSaved(e)),
+  };
+
+  // Saved snapshots that are no longer in the news cache.
+  const liveIds = new Set(events.flatMap((e) => e.items.map((i) => i.id)));
+  const orphanSaved: Array<[string, SavedStory]> = Object.entries(state.saved).filter(
+    ([, s]) => s.symbols.includes(company.symbol) && !s.itemIds.some((i) => liveIds.has(i))
+  );
+
+  const pos = calcPosition(company.transactions);
+  const owned = company.status === 'OWNED';
+  const patch = (p: Partial<typeof company>) => dispatch({ type: 'company/update', id: company.id, patch: p });
+  const txToEdit = txModal?.id ? company.transactions.find((t) => t.id === txModal.id) : undefined;
+
+  return (
+    <div className="space-y-4">
+      <button type="button" className="btn btn-ghost btn-sm" onClick={() => navigate('/portfolio')}>
+        <ArrowLeft size={14} /> Portfolio
+      </button>
+
+      <header className="card">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <CompanyLogo company={company} size={52} />
+            <div>
+              <h1 className="text-2xl font-bold leading-tight" data-testid="company-title">
+                {company.name}
+              </h1>
+              <p className="muted flex items-center gap-2">
+                <span>
+                  {company.exchange}: {company.symbol}
+                </span>
+                <span className={`chip ${owned ? 'bg-navy-700 text-white dark:bg-navy-500' : 'bg-black/5 text-slate-600 dark:bg-white/10 dark:text-slate-300'}`}>{owned ? 'Owned' : 'Watching'}</span>
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => dispatch({ type: 'company/setStatus', id: company.id, status: owned ? 'WATCHLIST' : 'OWNED' })}>
+              {owned ? 'Move to watchlist' : 'Mark as owned'}
+            </button>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditing(true)}>
+              <Pencil size={14} /> Edit
+            </button>
+            <button type="button" className="btn btn-danger btn-sm" onClick={() => setRemoving(true)}>
+              <Trash2 size={14} /> Remove
+            </button>
+          </div>
+        </div>
+        <div className="mt-3 flex flex-wrap gap-3 text-xs">
+          <a className="link inline-flex items-center gap-1" href={`https://www.nseindia.com/get-quotes/equity?symbol=${encodeURIComponent(company.symbol)}`} target="_blank" rel="noopener noreferrer">
+            Open on NSE (filings &amp; prices) <ExternalLink size={12} />
+          </a>
+          <a className="link inline-flex items-center gap-1" href="https://www.bseindia.com/corporates/ann.html" target="_blank" rel="noopener noreferrer">
+            BSE announcements <ExternalLink size={12} />
+          </a>
+        </div>
+      </header>
+
+      {owned && (
+        <section className="card" aria-label="Your position">
+          <div className="flex items-center justify-between">
+            <h2 className="font-semibold">Your purchases</h2>
+            <button type="button" className="btn btn-primary btn-sm" onClick={() => setTxModal({})} data-testid="add-purchase">
+              <Plus size={14} /> Add purchase
+            </button>
+          </div>
+          <div className="mt-3 grid grid-cols-3 gap-2 text-center">
+            <div>
+              <div className="text-lg font-bold tabular-nums" data-testid="pos-qty">
+                {formatNumber(pos.quantity)}
+              </div>
+              <div className="text-xs text-slate-500">Shares</div>
+            </div>
+            <div>
+              <div className="text-lg font-bold tabular-nums" data-testid="pos-avg">
+                {formatInr(pos.averagePrice)}
+              </div>
+              <div className="text-xs text-slate-500">Avg. price</div>
+            </div>
+            <div>
+              <div className="text-lg font-bold tabular-nums" data-testid="pos-invested">
+                {formatInr(pos.invested)}
+              </div>
+              <div className="text-xs text-slate-500">Invested</div>
+            </div>
+          </div>
+          {company.transactions.length > 0 && (
+            <ul className="mt-3 divide-y divide-slate-200 text-sm dark:divide-line-dark">
+              {company.transactions.map((t) => (
+                <li key={t.id} className="flex items-center justify-between gap-2 py-2">
+                  <span>
+                    {formatNumber(t.quantity)} &times; {formatInr(t.price)}
+                    {t.date && <span className="muted"> &middot; {t.date}</span>}
+                    {t.isSample && <span className="chip ml-2 border border-dashed border-purple-500 text-purple-800 dark:text-purple-200">Sample</span>}
+                  </span>
+                  <span className="flex gap-1">
+                    <button type="button" className="btn btn-ghost btn-sm" aria-label="Edit purchase" onClick={() => setTxModal({ id: t.id })}>
+                      <Pencil size={14} />
+                    </button>
+                    <button type="button" className="btn btn-ghost btn-sm" aria-label="Delete purchase" onClick={() => dispatch({ type: 'tx/remove', companyId: company.id, txId: t.id })}>
+                      <Trash2 size={14} />
+                    </button>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <p className="muted mt-2">
+            This is purchase data you entered, using a weighted average across all purchases. It is <strong>not</strong> a live market value or profit/loss - StockBrief shows no prices because none come from a verified, permitted source.
+            {company.transactions.some((t) => t.isSample) && ' The SAMPLE purchase shipped with the app is editable and is not a brokerage position.'}
+          </p>
+        </section>
+      )}
+
+      <section className="card space-y-3" aria-label="Thesis and notes">
+        <h2 className="font-semibold">Investment thesis</h2>
+        <div>
+          <label className="label" htmlFor="thesis">
+            Why do you own or follow this company?
+          </label>
+          <textarea id="thesis" className="input min-h-24" value={company.thesis} onChange={(e) => patch({ thesis: e.target.value })} placeholder="e.g. Improving asset quality and a re-rating of public sector banks." />
+        </div>
+        <div>
+          <label className="label" htmlFor="horizon">
+            Investment horizon
+          </label>
+          <input id="horizon" className="input" value={company.horizon} onChange={(e) => patch({ horizon: e.target.value })} placeholder="e.g. 3-5 years" />
+        </div>
+        <div>
+          <label className="label" htmlFor="notes">
+            Personal notes
+          </label>
+          <textarea id="notes" className="input min-h-20" value={company.notes} onChange={(e) => patch({ notes: e.target.value })} placeholder="Anything you want to remember." />
+        </div>
+        <p className="muted">Saved automatically in this browser only.</p>
+      </section>
+
+      <section aria-label="Company news">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-semibold">News</h2>
+          <WindowTabs value={window_} onChange={setWindow} />
+        </div>
+        <div role="tablist" aria-label="News view" className="mb-3 flex gap-1.5 overflow-x-auto pb-1">
+          {VIEWS.map(([v, label]) => (
+            <button
+              key={v}
+              type="button"
+              role="tab"
+              aria-selected={view === v}
+              onClick={() => setView(v)}
+              className={`btn btn-sm whitespace-nowrap ${view === v ? 'btn-primary' : 'btn-ghost'}`}
+            >
+              {label} ({lists[v].length})
+            </button>
+          ))}
+        </div>
+
+        {lists[view].length === 0 && !(view === 'saved' && orphanSaved.length) ? (
+          <EmptyState title="Nothing here for this period">
+            {events.length === 0 ? 'No news has been collected yet. Use Refresh on the Home screen.' : 'Try a longer time window or a different view.'}
+          </EmptyState>
+        ) : (
+          <div className="space-y-3">
+            {lists[view].map((e) => (
+              <EventCard key={e.id} event={e} />
+            ))}
+          </div>
+        )}
+
+        {view === 'saved' && orphanSaved.length > 0 && (
+          <div className="mt-3 space-y-2">
+            <p className="muted">Saved earlier (no longer in the current news window):</p>
+            {orphanSaved.map(([key, s]) => (
+              <div key={key} className="card flex items-start justify-between gap-2">
+                <div>
+                  <div className="flex items-center gap-1.5 text-sm font-semibold">
+                    <Bookmark size={14} /> {s.headline}
+                  </div>
+                  <div className="muted">
+                    {s.sourceName} &middot; {timeAgo(s.publishedAt, now)}
+                    {s.demo && ' · DEMO'}
+                  </div>
+                  {s.url && (
+                    <a className="text-sm text-navy-700 underline dark:text-navy-200" href={s.url} target="_blank" rel="noopener noreferrer">
+                      Open original
+                    </a>
+                  )}
+                </div>
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => dispatch({ type: 'story/toggleSaved', eventId: key, story: s })}>
+                  Unsave
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {editing && (
+        <CompanyFormModal
+          existing={state.companies}
+          editing={company}
+          onSave={(c, editId) => editId && dispatch({ type: 'company/update', id: editId, patch: c })}
+          onClose={() => setEditing(false)}
+        />
+      )}
+      {txModal && (
+        <TransactionFormModal
+          initial={txToEdit ? { date: txToEdit.date, quantity: txToEdit.quantity, price: txToEdit.price } : undefined}
+          onSave={(v) =>
+            txToEdit
+              ? dispatch({ type: 'tx/update', companyId: company.id, txId: txToEdit.id, patch: v })
+              : dispatch({ type: 'tx/add', companyId: company.id, tx: v })
+          }
+          onClose={() => setTxModal(null)}
+        />
+      )}
+      {removing && (
+        <ConfirmModal
+          title={`Remove ${company.symbol}?`}
+          message="This deletes the company, its purchases, thesis and notes from this browser. You can restore the default watchlist later from Settings. Saved stories are kept."
+          confirmLabel="Remove company"
+          onConfirm={() => {
+            dispatch({ type: 'company/remove', id: company.id });
+            navigate('/portfolio');
+          }}
+          onClose={() => setRemoving(false)}
+        />
+      )}
+    </div>
+  );
+}

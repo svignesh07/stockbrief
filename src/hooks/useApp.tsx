@@ -1,0 +1,244 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
+import type { AppState, NewsCache, NewsEvent } from '../types';
+import { loadState, NEWS_CACHE_KEY, reducer, resetStorage, saveState } from '../services/store';
+import type { Action, KeyValueStorage } from '../services/store';
+import { collectNews, dataFreshness, EMPTY_CACHE } from '../news/collector';
+import { processNews } from '../news/pipeline';
+import type { PipelineResult } from '../news/pipeline';
+import { createDemoNews } from '../data/demoNews';
+
+function getStorage(): KeyValueStorage | null {
+  try {
+    const s = window.localStorage;
+    const probe = '__stockbrief_probe__';
+    s.setItem(probe, '1');
+    s.removeItem(probe);
+    return s;
+  } catch {
+    return null;
+  }
+}
+
+function loadCache(storage: KeyValueStorage | null): NewsCache {
+  if (!storage) return EMPTY_CACHE;
+  try {
+    const raw = storage.getItem(NEWS_CACHE_KEY);
+    if (!raw) return EMPTY_CACHE;
+    const p = JSON.parse(raw) as Partial<NewsCache>;
+    if (!p || !Array.isArray(p.items)) return EMPTY_CACHE;
+    return {
+      items: p.items,
+      statuses: Array.isArray(p.statuses) ? p.statuses : [],
+      lastSuccessAt: typeof p.lastSuccessAt === 'string' ? p.lastSuccessAt : null,
+      dataAsOf: typeof p.dataAsOf === 'string' ? p.dataAsOf : null,
+      lastAttemptAt: typeof p.lastAttemptAt === 'string' ? p.lastAttemptAt : null,
+    };
+  } catch {
+    return EMPTY_CACHE;
+  }
+}
+
+export interface AppContextValue {
+  state: AppState;
+  dispatch: (a: Action) => void;
+  persistOk: boolean;
+  online: boolean;
+  now: number;
+  // news
+  events: NewsEvent[];
+  pipeline: PipelineResult['stats'];
+  cache: NewsCache;
+  loading: boolean;
+  freshness: 'none' | 'fresh' | 'stale';
+  refresh: (manual?: boolean) => Promise<void>;
+  // per-event helpers
+  isSaved: (e: NewsEvent) => boolean;
+  isRead: (e: NewsEvent) => boolean;
+  toggleSaved: (e: NewsEvent) => void;
+  setRead: (e: NewsEvent, read: boolean) => void;
+  resetAll: () => void;
+}
+
+const Ctx = createContext<AppContextValue | null>(null);
+
+export function useApp(): AppContextValue {
+  const v = useContext(Ctx);
+  if (!v) throw new Error('useApp must be used inside <AppProvider>');
+  return v;
+}
+
+export function AppProvider({ children }: { children: ReactNode }) {
+  const storage = useMemo(getStorage, []);
+  const [state, dispatchRaw] = useReducer(reducer, storage, (s: KeyValueStorage | null) => loadState(s));
+  const [cache, setCache] = useState<NewsCache>(() => loadCache(storage));
+  const [loading, setLoading] = useState(false);
+  const [persistOk, setPersistOk] = useState(storage !== null);
+  const [online, setOnline] = useState(typeof navigator === 'undefined' ? true : navigator.onLine);
+  const [now, setNow] = useState(() => Date.now());
+
+  const dispatch = useCallback((a: Action) => dispatchRaw(a), []);
+
+  // persist user data
+  useEffect(() => {
+    setPersistOk(saveState(storage, state));
+  }, [state, storage]);
+
+  // theme
+  useEffect(() => {
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const apply = () => {
+      const dark = state.prefs.theme === 'dark' || (state.prefs.theme === 'system' && mq.matches);
+      document.documentElement.classList.toggle('dark', dark);
+      document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#151f32' : '#fbfcfa');
+    };
+    apply();
+    mq.addEventListener('change', apply);
+    return () => mq.removeEventListener('change', apply);
+  }, [state.prefs.theme]);
+
+  // online/offline + clock
+  useEffect(() => {
+    const on = () => setOnline(true);
+    const off = () => setOnline(false);
+    window.addEventListener('online', on);
+    window.addEventListener('offline', off);
+    const t = window.setInterval(() => setNow(Date.now()), 60000);
+    return () => {
+      window.removeEventListener('online', on);
+      window.removeEventListener('offline', off);
+      window.clearInterval(t);
+    };
+  }, []);
+
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  const cacheRef = useRef(cache);
+  cacheRef.current = cache;
+  const busy = useRef(false);
+
+  const refresh = useCallback(async (manual = false) => {
+    if (busy.current) return;
+    busy.current = true;
+    setLoading(true);
+    try {
+      // Dev only: ask the local dev server to rebuild the news snapshot first
+      // (a Node process on this machine, so there is no CORS problem).
+      if (import.meta.env.DEV) {
+        try {
+          const watch = stateRef.current.companies.map(({ name, symbol, aliases, industryKeywords }) => ({ name, symbol, aliases, industryKeywords }));
+          await fetch(`${import.meta.env.BASE_URL}__refresh-news${manual ? '?force=1' : ''}`, { method: 'POST', body: JSON.stringify(watch) });
+        } catch {
+          /* dev helper unavailable; fall through to whatever snapshot exists */
+        }
+      }
+      const { cache: next } = await collectNews(cacheRef.current, {
+        fetchFn: (url, init) => fetch(url, { signal: init?.signal, cache: 'no-store' }),
+        companies: stateRef.current.companies,
+        prefs: stateRef.current.prefs,
+        baseUrl: import.meta.env.BASE_URL,
+      });
+      setCache(next);
+      try {
+        storage?.setItem(NEWS_CACHE_KEY, JSON.stringify(next));
+      } catch {
+        /* cache is optional */
+      }
+      setNow(Date.now());
+    } finally {
+      busy.current = false;
+      setLoading(false);
+    }
+  }, [storage]);
+
+  // Refresh once at start-up and whenever the connection comes back.
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+  useEffect(() => {
+    if (online) void refresh();
+  }, [online, refresh]);
+
+  // When the followed companies change, rebuild the news for the new list.
+  const watchKey = state.companies.map((c) => c.symbol).sort().join(',');
+  const firstKey = useRef(true);
+  useEffect(() => {
+    if (firstKey.current) {
+      firstKey.current = false;
+      return;
+    }
+    const t = window.setTimeout(() => void refresh(true), 2500);
+    return () => window.clearTimeout(t);
+  }, [watchKey, refresh]);
+
+  const raw = useMemo(
+    () => (state.prefs.demoMode ? [...cache.items, ...createDemoNews(Date.now())] : cache.items),
+    [cache.items, state.prefs.demoMode]
+  );
+  const processed = useMemo(() => processNews(raw, state.companies), [raw, state.companies]);
+
+  const isSaved = useCallback(
+    (e: NewsEvent) => {
+      if (state.saved[e.id]) return true;
+      const ids = new Set(e.items.map((i) => i.id));
+      return Object.values(state.saved).some((s) => s.itemIds.some((id) => ids.has(id)));
+    },
+    [state.saved]
+  );
+  const isRead = useCallback((e: NewsEvent) => e.items.every((i) => state.read[i.id] === true), [state.read]);
+
+  const toggleSaved = useCallback(
+    (e: NewsEvent) => {
+      const ids = new Set(e.items.map((i) => i.id));
+      const existing = Object.entries(state.saved).find(([k, s]) => k === e.id || s.itemIds.some((id) => ids.has(id)));
+      if (existing) {
+        dispatchRaw({ type: 'story/toggleSaved', eventId: existing[0], story: existing[1] });
+        return;
+      }
+      const lead = e.items.find((i) => i.url) ?? e.items[0];
+      dispatchRaw({
+        type: 'story/toggleSaved',
+        eventId: e.id,
+        story: {
+          itemIds: e.items.map((i) => i.id),
+          headline: e.headline,
+          url: lead?.url ?? '',
+          sourceName: lead?.sourceName ?? '',
+          publishedAt: e.publishedAt,
+          symbols: e.symbols,
+          savedAt: new Date().toISOString(),
+          demo: e.demo,
+        },
+      });
+    },
+    [state.saved]
+  );
+
+  const setRead = useCallback((e: NewsEvent, read: boolean) => dispatchRaw({ type: 'read/mark', ids: e.items.map((i) => i.id), read }), []);
+
+  const resetAll = useCallback(() => {
+    resetStorage(storage);
+    dispatchRaw({ type: 'data/reset' });
+    setCache(EMPTY_CACHE);
+  }, [storage]);
+
+  const value: AppContextValue = {
+    state,
+    dispatch,
+    persistOk,
+    online,
+    now,
+    events: processed.events,
+    pipeline: processed.stats,
+    cache,
+    loading,
+    freshness: dataFreshness(cache, now),
+    refresh,
+    isSaved,
+    isRead,
+    toggleSaved,
+    setRead,
+    resetAll,
+  };
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}

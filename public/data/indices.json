@@ -1,0 +1,35 @@
+{
+ "generatedAt": "2026-12-21T09:30:48.190Z",
+ "items": [
+  {
+   "name": "NIFTY 50",
+   "value": 25566.1,
+   "change": -334.5,
+   "changePct": -1.2914758731457958
+  },
+  {
+   "name": "SENSEX",
+   "value": 83157.43,
+   "change": -1302.4800000000105,
+   "changePct": -1.5421280936719095
+  },
+  {
+   "name": "BANK NIFTY",
+   "value": 62978.55,
+   "change": -1103.199999999997,
+   "changePct": -1.721550987605671
+  },
+  {
+   "name": "NIFTY IT",
+   "value": 32647.75,
+   "change": -1219.300000000003,
+   "changePct": -3.6002545246781246
+  },
+  {
+   "name": "INDIA VIX",
+   "value": 13.66,
+   "change": -0.5899999999999999,
+   "changePct": -4.140350877192982
+  }
+ ]
+}

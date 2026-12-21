@@ -1,0 +1,30 @@
+{
+  "name": "stockbrief",
+  "private": true,
+  "version": "1.0.0",
+  "description": "StockBrief - a zero-cost, local-first investment news briefing for Indian retail investors.",
+  "type": "module",
+  "scripts": {
+    "dev": "node --use-system-ca node_modules/vite/bin/vite.js",
+    "build": "tsc -p tsconfig.json --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.node.json --noEmit",
+    "test": "node --import tsx --test tests/*.test.ts",
+    "fetch-news": "node --use-system-ca --import tsx scripts/fetch-news.ts && node --use-system-ca --import tsx scripts/fetch-indices.ts"
+  },
+  "dependencies": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.0.0",
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^4.3.0",
+    "tailwindcss": "^4.0.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.6.0",
+    "vite": "^6.0.0"
+  }
+}
