@@ -62,7 +62,7 @@ jobs:
       - name: Fetch company news (throttle-safe, optional)
         run: npm run fetch-company-news
         continue-on-error: true
-        timeout-minutes: 30
+        timeout-minutes: 45
       # Save even if a later step fails or the run is cancelled by a newer push,
       # so collected shards and cool-downs are never lost.
       - name: Save fetched data

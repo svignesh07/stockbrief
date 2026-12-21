@@ -221,8 +221,8 @@ export function CompanyPage({ id }: { id: string }) {
         </div>
         <p className="muted mb-2" data-testid="news-asof">
           {searchedAt
-            ? `Company news last collected ${timeAgo(searchedAt, now)} (${formatDateTime(searchedAt)}). It refreshes in rotation, so a company's news can be up to about two days behind.`
-            : 'No dedicated company search has been collected for this company yet. The scheduled run searches NIFTY 500 companies in rotation, so this one is picked up within about two days; companies outside NIFTY 500 only show market-feed mentions.'}
+            ? `Company news last collected ${timeAgo(searchedAt, now)} (${formatDateTime(searchedAt)}). It refreshes in rotation, so a company's news is usually under a day old and at most about two days.`
+            : 'No dedicated company search has been collected for this company yet. The scheduled run searches NIFTY 500 companies in rotation, so this one is picked up within about a day; companies outside NIFTY 500 only show market-feed mentions.'}
         </p>
         <div role="tablist" aria-label="News view" className="mb-3 flex gap-1.5 overflow-x-auto pb-1">
           {VIEWS.map(([v, label]) => (
