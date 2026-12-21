@@ -208,12 +208,12 @@ test('Bing stories that do not name the company are dropped', async () => {
   assert.ok(!kept.some((h) => /pay commission/i.test(h)), 'the unrelated story is gone');
 });
 
-test('Google and Bing have their own default budgets (20 and 44)', async () => {
+test('Google and Bing have their own default budgets (20 and 120)', async () => {
   const calls: string[] = [];
   const o = await base({ providers: ['google', 'bing'], fetchText: routed({ status: 200, body: feed(1) }, { status: 200, body: bingFeed(1) }, calls) });
   await buildCompanyNews(o);
   assert.equal(calls.filter((c) => c === 'google').length, 20);
-  assert.equal(calls.filter((c) => c === 'bing').length, 44);
+  assert.equal(calls.filter((c) => c === 'bing').length, 120);
 });
 
 test('onlyFollowed searches just the followed companies, not the NIFTY 500 rotation', async () => {
@@ -237,7 +237,7 @@ test('failover: while Google is paused, Bing takes over its budget up to the cei
   await writeFile(join(o.outDir, 'index.json'), JSON.stringify(pausedIndex('google')));
   await buildCompanyNews(o);
   assert.equal(calls.filter((c) => c === 'google').length, 0);
-  assert.equal(calls.filter((c) => c === 'bing').length, 60, 'own 44 + failover, capped at 60');
+  assert.equal(calls.filter((c) => c === 'bing').length, 140, 'own 120 + failover, capped at 140');
 });
 
 test('failover: while Bing is paused, Google takes some of its budget but stays under its own ceiling', async () => {
@@ -263,7 +263,7 @@ test('failover: searches Google did not use after a throttling signal go to Bing
   });
   await buildCompanyNews(o);
   assert.equal(calls.filter((c) => c === 'google').length, 6, 'Google stopped at the 6th search');
-  assert.equal(calls.filter((c) => c === 'bing').length, 58, '44 own + the 14 Google left unused');
+  assert.equal(calls.filter((c) => c === 'bing').length, 134, '120 own + the 14 Google left unused');
 });
 
 test('failover is off when a budget is given explicitly', async () => {

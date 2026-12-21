@@ -25,7 +25,7 @@ Zero-cost, local-first news briefing for Indian retail investors. React 19 + Vit
 - State lives in localStorage (`stockbrief:state:v1`).
 
 ## Company news (scripts/fetch-company-news.ts)
-Two providers, Google News (budget 20/run) and Bing News (44/run), each with its own cool-down. If one is paused the other takes over its unused budget (ceilings 26 / 60). Runs every 3 h (`17 */3 * * *`) and on push; a push inside the 2 h gap makes no searches. Explicit `budget` disables failover.
+Two providers, Google News (budget 20/run) and Bing News (120/run), each with its own cool-down. If one is paused the other takes over its unused budget (ceilings 26 / 140). Runs every 3 h (`17 */3 * * *`) and on push; a push inside the 2 h gap makes no searches. Explicit `budget` disables failover.
 
 ## Conventions
 - Placeholder text and examples in inputs must be generic (no real company names or prices).

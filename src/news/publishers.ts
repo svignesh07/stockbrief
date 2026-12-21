@@ -23,7 +23,7 @@ export const PUBLISHERS: PublisherDef[] = [
   { id: 'the-hindu', name: 'The Hindu (incl. BusinessLine)', patterns: [/^the hindu\b/, /^businessline\b/, /^hindu businessline\b/], sites: ['thehindu.com', 'thehindubusinessline.com'] },
   { id: 'economic-times', name: 'The Economic Times', patterns: [/^(the )?economic times\b/, /^et /, /economictimes\.indiatimes\.com$/], sites: ['economictimes.indiatimes.com'] },
   { id: 'mint', name: 'Mint', patterns: [/^live ?mint\b/, /^mint\b/], sites: ['livemint.com'] },
-  { id: 'rediff', name: 'Rediff.com', patterns: [/^rediff/], sites: ['rediff.com'] },
+  { id: 'rediff', name: 'Rediff.com', patterns: [/^rediff/, /^money\.rediff/], sites: ['rediff.com'] },
   { id: 'ndtv-profit', name: 'NDTV Profit', patterns: [/^ndtv profit\b/], sites: ['ndtvprofit.com'] },
   { id: 'cnbc-tv18', name: 'CNBC TV18', patterns: [/^cnbc[- ]?tv ?18\b/], sites: ['cnbctv18.com'] },
   { id: 'business-today', name: 'Business Today', patterns: [/^business today\b/], sites: ['businesstoday.in'] },

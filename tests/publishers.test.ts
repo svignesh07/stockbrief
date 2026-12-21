@@ -15,6 +15,7 @@ test('recognises the chosen publishers by their usual names', () => {
   assert.equal(publisherIdOf('Livemint'), 'mint');
   assert.equal(publisherIdOf('Mint'), 'mint');
   assert.equal(publisherIdOf('Rediff.com'), 'rediff');
+  assert.equal(publisherIdOf('money.rediff'), 'rediff', 'the label Bing uses for Rediff Money');
   assert.equal(publisherIdOf('NDTV Profit'), 'ndtv-profit');
   assert.equal(publisherIdOf('India Today'), 'india-today');
   assert.equal(publisherIdOf('CNBC TV18'), 'cnbc-tv18');
