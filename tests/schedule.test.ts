@@ -95,3 +95,9 @@ test('failoverExtra: spends the pool but never past the ceiling', async () => {
   assert.equal(failoverExtra(44, 0, 60), 0);
   assert.equal(failoverExtra(30, 10, 26), 0, 'already above the ceiling');
 });
+
+test('planRun ignores priority symbols that are not in the universe', async () => {
+  const { planRun } = await import('../src/news/schedule');
+  const plan = planRun({ universe: ['TCS', 'INFY'], priority: ['SWIGGY', 'TCS'], index: { companies: {} }, now: Date.now(), budget: 5 });
+  assert.deepEqual(plan, ['TCS', 'INFY']);
+});

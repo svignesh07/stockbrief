@@ -113,7 +113,9 @@ export function planRun(opts: {
   };
   const stalestFirst = (list: string[]) => [...list].sort((a, b) => age(b) - age(a));
 
-  const priority = [...new Set((opts.priority ?? []).map((s) => s.toUpperCase()))].filter(due);
+  // A priority symbol that is not in the universe (a typo, a company outside this run's scope) can never be searched.
+  const inUniverse = new Set(opts.universe.map((s) => s.toUpperCase()));
+  const priority = [...new Set((opts.priority ?? []).map((s) => s.toUpperCase()))].filter((s) => inUniverse.has(s) && due(s));
   take(stalestFirst(priority), Math.max(1, Math.floor(budget * LIMITS.priorityShare)));
 
   const rest = opts.universe.map((s) => s.toUpperCase()).filter((s) => !seen.has(s) && due(s));
@@ -128,7 +130,6 @@ export function cooldownHours(strikes: number): number {
   return Math.min(48, 6 * 2 ** Math.max(0, strikes - 1));
 }
 
-/** May this run make any request at all? `manual` = someone pressed "Run workflow". */
 /**
  * Failover: how many searches beyond its own budget an engine may take from the unused `pool` (searches the
  * other engine cannot use this run), never going past `max` in total.
@@ -137,6 +138,7 @@ export function failoverExtra(own: number, pool: number, max: number): number {
   return Math.max(0, Math.min(Math.floor(pool), max - own));
 }
 
+/** May this run make any request at all? `manual` = someone pressed "Run workflow". */
 export function runGate(index: Pick<ProviderState, 'cooldownUntil' | 'lastRunAt'>, now: number, manual = false): { run: boolean; reason?: string } {
   const until = index.cooldownUntil ? Date.parse(index.cooldownUntil) : NaN;
   if (!Number.isNaN(until) && until > now) return { run: false, reason: `cooling down after a throttling signal until ${index.cooldownUntil}` };
