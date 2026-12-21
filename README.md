@@ -2,6 +2,8 @@
 
 A personal, **zero-cost, local-first** investment news briefing for Indian retail investors. It helps you spend 5-10 minutes each morning on what matters to the companies you own or follow, and hides the rest.
 
+**🚀 Live app: [svignesh07.github.io/stockbrief](https://svignesh07.github.io/stockbrief/)**
+
 > *Show me what matters to my investments. Hide everything else.*
 
 StockBrief is **not** a trading app and **not** a recommendation engine. It never produces buy/sell instructions and shows **no prices**.
