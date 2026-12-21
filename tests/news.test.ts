@@ -361,3 +361,14 @@ test('website domains are normalised and junk is rejected', () => {
   assert.equal(normalizeDomain(''), null);
   assert.equal(normalizeDomain('localhost'), null);
 });
+
+test('tickers and names containing & match ordinary headlines (M&M)', () => {
+  const mm = { ...companies[0]!, id: 'mm', name: 'Mahindra & Mahindra Ltd.', symbol: 'M&M', aliases: ['Mahindra & Mahindra Ltd.'] };
+  const hit = (h: string) => matchCompanies({ headline: h, summary: '' }, [mm]).relevance;
+  assert.equal(hit('M&M launches new SUV'), 'direct');
+  assert.equal(hit('Shares of M&M, Tata Motors fall'), 'direct');
+  assert.equal(hit('Mahindra and Mahindra Q2 profit up 20%'), 'direct');
+  assert.equal(hit('Mahindra & Mahindra shares rise 3%'), 'direct');
+  assert.equal(hit('Tech Mahindra wins a deal'), null, 'a different company is not matched');
+  assert.equal(matchCompanies({ headline: 'M&MFIN disburses more loans', summary: '' }, [mm]).relevance, null, 'M&MFIN is a different ticker');
+});

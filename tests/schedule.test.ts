@@ -35,7 +35,7 @@ test('rotation: every company is covered within ceil(500 / budget) runs', () => 
     runs++;
   }
   assert.equal(covered.size, 500);
-  assert.equal(runs, Math.ceil(500 / LIMITS.budget)); // 42 runs of 12 = about 5 days at 8 runs a day
+  assert.equal(runs, Math.ceil(500 / LIMITS.budget)); // 25 runs of 20 for one provider; two providers halve that
 });
 
 test('companies searched recently are skipped; the stalest come first', () => {

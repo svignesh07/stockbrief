@@ -51,6 +51,7 @@ jobs:
             public/data/prices.json
             public/data/indices.json
             public/data/news
+            public/data/news-feed.json
           key: market-data-${{ github.run_id }}
           restore-keys: market-data-
       - name: Fetch news snapshot (a failed feed is skipped, not fatal)
@@ -61,7 +62,7 @@ jobs:
       - name: Fetch company news (throttle-safe, optional)
         run: npm run fetch-company-news
         continue-on-error: true
-        timeout-minutes: 15
+        timeout-minutes: 30
       # Save even if a later step fails or the run is cancelled by a newer push,
       # so collected shards and cool-downs are never lost.
       - name: Save fetched data
@@ -72,6 +73,7 @@ jobs:
             public/data/prices.json
             public/data/indices.json
             public/data/news
+            public/data/news-feed.json
           key: market-data-${{ github.run_id }}
       - run: npm run typecheck
       - run: npm test

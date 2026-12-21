@@ -9,6 +9,8 @@
  * throttle, so this is deliberately gentle (see src/news/schedule.ts):
  *  - a small budget per run (12 searches), stalest companies first, so
  *    all 500 rotate through in about five days (followed and default companies sooner),
+ *  - two independent providers (Google News and Bing News), each with its own budget,
+ *    cool-down and back-off, so a block from one never stops the other,
  *  - one request at a time, a random 10 - 20 s pause between them,
  *  - stops at the FIRST throttling signal (HTTP 429/403/503 or a block page) and
  *    stays quiet for 6 h, doubling up to 48 h if it keeps happening,
@@ -21,12 +23,13 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { NIFTY500 } from '../src/data/nifty500';
 import { createDefaultCompanies } from '../src/data/defaultCompanies';
 import { companyFromListing } from '../src/services/store';
-import { googleNewsUrl } from '../src/news/adapters';
+import { bingNewsUrl, googleNewsUrl } from '../src/news/adapters';
+import { mergeItems } from '../src/news/merge';
+import { matchCompanies } from '../src/services/relevance';
 import { feedToRaw } from '../src/news/parsers/rss';
 import { cooldownHours, EMPTY_INDEX, isThrottleSignal, jitter, LIMITS, planRun, runGate, shardFile } from '../src/news/schedule';
-import type { ShardIndex } from '../src/news/schedule';
+import type { ProviderState, ShardIndex } from '../src/news/schedule';
 import { publisherIdOf } from '../src/news/publishers';
-import { canonicalUrl } from '../src/utils/id';
 import type { Company, RawNewsItem } from '../src/types';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -48,6 +51,41 @@ export function keepChosenPublishers<T extends { sourceName: string }>(newestFir
   return newestFirst.filter((i) => publisherIdOf(i.sourceName) !== null).slice(0, max);
 }
 
+interface Provider {
+  id: 'google' | 'bing';
+  label: string;
+  url(c: Company): string;
+  parse(body: string, company: Company): RawNewsItem[];
+}
+
+const PROVIDERS: Provider[] = [
+  {
+    id: 'google',
+    label: 'Google News',
+    url: (c) => googleNewsUrl(c, SEARCH_BASE),
+    parse: (body, c) => feedToRaw(body, { sourceId: SOURCE_ID, sourceName: SOURCE_NAME, sourceType: 'journalism', hintSymbols: [c.symbol.toUpperCase()] }, { googleNews: true }).items,
+  },
+  {
+    // A second, independent search engine with its own rate limits. It honours site: so only the chosen publishers come back.
+    id: 'bing',
+    label: 'Bing News',
+    url: (c) => bingNewsUrl(c),
+    // Bing's matching is loose (it returned an unrelated pay-commission story for a pathology lab), so unlike an exact-phrase
+    // Google search, a story is kept only if it actually names the company.
+    parse: (body, c) =>
+      feedToRaw(body, { sourceId: SOURCE_ID, sourceName: 'Bing News (company search)', sourceType: 'journalism' }, { bing: true }).items.filter(
+        (i) => matchCompanies(i, [{ ...c, industryKeywords: [] }]).relevance === 'direct'
+      ).map((i) => ({ ...i, hintSymbols: [c.symbol.toUpperCase()] })),
+  },
+];
+
+/** Google's gate lives at the top level of the index (older cached indexes); other providers under `providers`. */
+function stateOf(index: ShardIndex, id: Provider['id']): ProviderState {
+  if (id === 'google') return index;
+  index.providers = index.providers ?? {};
+  return (index.providers.bing = index.providers.bing ?? { lastRunAt: null, cooldownUntil: null, strikes: 0 });
+}
+
 export type FetchText = (url: string) => Promise<{ status: number; body: string }>;
 
 const realFetch: FetchText = async (url) => {
@@ -60,7 +98,10 @@ export interface CompanyNewsOptions {
   followed?: Company[];
   /** A person asked for this run: skips the "previous run was recent" gate (never the cool-down). */
   manual?: boolean;
+  /** Searches per provider per run. */
   budget?: number;
+  /** Which providers to use (default both). */
+  providers?: Array<'google' | 'bing'>;
   outDir?: string;
   now?: () => number;
   fetchText?: FetchText;
@@ -118,95 +159,106 @@ export async function buildCompanyNews(opts: CompanyNewsOptions = {}): Promise<C
   index.companies = index.companies ?? {};
   const manual = opts.manual === true || process.env.FORCE_COMPANY_NEWS === '1';
 
-  const gate = runGate(index, now(), manual);
-  if (!gate.run) {
-    log(`skipped: ${gate.reason}`);
-    return { ok: true, skipped: gate.reason, requested: 0, written: 0, throttled: false, remaining: 0 };
-  }
-
   const universe = await loadUniverse();
   for (const c of opts.followed ?? []) universe.set(c.symbol.toUpperCase(), { ...c, status: 'WATCHLIST' });
   const configuredPriority = (await readJson<string[]>(PRIORITY)) ?? [];
   const priority = [...(opts.followed ?? []).map((c) => c.symbol), ...createDefaultCompanies().map((c) => c.symbol), ...configuredPriority];
+  const cutoffMs = KEEP_DAYS * 24 * 3600 * 1000;
 
-  const plan = planRun({ universe: [...universe.keys()], priority, index, now: now(), budget: opts.budget });
-  if (!plan.length) {
-    log('nothing is due: every company was searched recently');
-    return { ok: true, skipped: 'nothing due', requested: 0, written: 0, throttled: false, remaining: 0 };
-  }
-  log(`${plan.length} searches planned (budget ${opts.budget ?? LIMITS.budget}); ~${Math.round(((plan.length * (LIMITS.delayMinMs + LIMITS.delayMaxMs)) / 2) / 1000)} s`);
+  const providers = PROVIDERS.filter((p) => (opts.providers ?? ['google', 'bing']).includes(p.id));
+  const total = { requested: 0, written: 0, throttled: false };
+  const skipped: string[] = [];
 
-  let requested = 0;
-  let written = 0;
-  let throttled = false;
-  let failures = 0;
-  const cutoff = now() - KEEP_DAYS * 24 * 3600 * 1000;
-
-  for (const [i, symbol] of plan.entries()) {
-    const company = universe.get(symbol) as Company;
-    requested++;
-    try {
-      const { status, body } = await fetchText(googleNewsUrl(company, SEARCH_BASE));
-      if (isThrottleSignal(status, body)) {
-        throttled = true;
-        log(`throttling signal (HTTP ${status}) after ${requested} searches: stopping immediately`);
-        break;
-      }
-      if (status < 200 || status >= 300) throw new Error(`HTTP ${status}`);
-
-      const seen = new Set<string>();
-      let items: RawNewsItem[] = feedToRaw(body, { sourceId: SOURCE_ID, sourceName: SOURCE_NAME, sourceType: 'journalism', hintSymbols: [symbol] }, { googleNews: true })
-        .items.filter((it) => Date.parse(it.publishedAt) >= cutoff)
-        .filter((it) => {
-          const k = canonicalUrl(it.url);
-          if (seen.has(k)) return false;
-          seen.add(k);
-          return true;
-        })
-        .sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
-      items = keepChosenPublishers(items, LIMITS.maxItemsPerShard);
-
-      const file = shardFile(symbol);
-      const fetchedAt = new Date(now()).toISOString();
-      await writeJsonAtomic(join(dir, file), { symbol, fetchedAt, items });
-      index.companies[symbol] = { file, fetchedAt, count: items.length };
-      written++;
-      failures = 0;
-    } catch (e) {
-      failures++;
-      log(`${symbol}: ${(e as Error).message}`);
-      if (failures >= LIMITS.maxConsecutiveFailures) {
-        log(`${failures} failures in a row: stopping this run`);
-        break;
-      }
+  // Each provider is gated, budgeted and throttled on its own: a block from one never stops the other.
+  // The second provider sees what the first just wrote, so the two search different companies.
+  for (const provider of providers) {
+    const state = stateOf(index, provider.id);
+    const gate = runGate(state, now(), manual);
+    if (!gate.run) {
+      log(`${provider.label}: skipped: ${gate.reason}`);
+      skipped.push(`${provider.label}: ${gate.reason}`);
+      continue;
     }
-    if (written > 0 && written % 10 === 0) await writeJsonAtomic(indexPath, { ...index, generatedAt: new Date(now()).toISOString() }); // survive a killed job
-    if (i < plan.length - 1) await sleep(jitter(LIMITS.delayMinMs, LIMITS.delayMaxMs, opts.rand));
+    const plan = planRun({ universe: [...universe.keys()], priority, index, now: now(), budget: opts.budget });
+    if (!plan.length) {
+      log(`${provider.label}: nothing is due: every company was searched recently`);
+      skipped.push(`${provider.label}: nothing due`);
+      continue;
+    }
+    log(`${provider.label}: ${plan.length} searches planned; about ${Math.round((plan.length * (LIMITS.delayMinMs + LIMITS.delayMaxMs)) / 2 / 1000)} s`);
+
+    let requested = 0;
+    let written = 0;
+    let throttled = false;
+    let failures = 0;
+    for (const [i, symbol] of plan.entries()) {
+      const company = universe.get(symbol) as Company;
+      requested++;
+      try {
+        const { status, body } = await fetchText(provider.url(company));
+        if (isThrottleSignal(status, body)) {
+          throttled = true;
+          log(`${provider.label}: throttling signal (HTTP ${status}) after ${requested} searches: stopping immediately`);
+          break;
+        }
+        if (status < 200 || status >= 300) throw new Error(`HTTP ${status}`);
+
+        const fresh = keepChosenPublishers(
+          provider.parse(body, company).sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt)),
+          Number.MAX_SAFE_INTEGER
+        );
+        const file = shardFile(symbol);
+        // Accumulate: a shard keeps what earlier searches (by either provider) found, until it is 48 h old.
+        const earlier = (await readJson<{ items?: RawNewsItem[] }>(join(dir, file)))?.items ?? [];
+        const items = mergeItems(earlier, fresh, now(), cutoffMs, LIMITS.maxItemsPerShard);
+        const fetchedAt = new Date(now()).toISOString();
+        await writeJsonAtomic(join(dir, file), { symbol, fetchedAt, items });
+        index.companies[symbol] = { file, fetchedAt, count: items.length };
+        written++;
+        failures = 0;
+      } catch (e) {
+        failures++;
+        log(`${provider.label} ${symbol}: ${(e as Error).message}`);
+        if (failures >= LIMITS.maxConsecutiveFailures) {
+          log(`${provider.label}: ${failures} failures in a row: stopping`);
+          break;
+        }
+      }
+      if (written > 0 && written % 10 === 0) await writeJsonAtomic(indexPath, { ...index, generatedAt: new Date(now()).toISOString() }); // survive a killed job
+      if (i < plan.length - 1) await sleep(jitter(LIMITS.delayMinMs, LIMITS.delayMaxMs, opts.rand));
+    }
+
+    state.lastRunAt = new Date(now()).toISOString();
+    if (throttled) {
+      state.strikes = (state.strikes ?? 0) + 1;
+      state.cooldownUntil = new Date(now() + cooldownHours(state.strikes) * 3600 * 1000).toISOString();
+      log(`${provider.label}: quiet until ${state.cooldownUntil} (strike ${state.strikes})`);
+    } else if (written > 0) {
+      state.strikes = 0;
+      state.cooldownUntil = null;
+    }
+    total.requested += requested;
+    total.written += written;
+    total.throttled ||= throttled;
+    await writeJsonAtomic(indexPath, { ...index, generatedAt: new Date(now()).toISOString() });
   }
 
-  const stamp = new Date(now()).toISOString();
-  index.generatedAt = stamp;
-  index.lastRunAt = stamp;
-  if (throttled) {
-    index.strikes = (index.strikes ?? 0) + 1;
-    index.cooldownUntil = new Date(now() + cooldownHours(index.strikes) * 3600 * 1000).toISOString();
-    log(`quiet until ${index.cooldownUntil} (strike ${index.strikes})`);
-  } else if (written > 0) {
-    index.strikes = 0;
-    index.cooldownUntil = null;
+  if (!total.requested && skipped.length === providers.length) {
+    return { ok: true, skipped: skipped.join('; '), requested: 0, written: 0, throttled: false, remaining: 0 };
   }
+  index.generatedAt = new Date(now()).toISOString();
   await writeJsonAtomic(indexPath, index);
-
   const remaining = [...universe.keys()].filter((s) => !index.companies[s]).length;
-  log(`wrote ${written} shards in ${requested} searches; ${Object.keys(index.companies).length} companies covered, ${remaining} not yet searched`);
-  return { ok: !throttled || written > 0, requested, written, throttled, remaining };
+  log(`wrote ${total.written} shards in ${total.requested} searches; ${Object.keys(index.companies).length} companies covered, ${remaining} not yet searched`);
+  return { ok: !total.throttled || total.written > 0, ...total, remaining };
 }
 
 const isMain = process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href;
 if (isMain) {
   const fromEnv = Number(process.env.COMPANY_NEWS_BUDGET);
   const budget = Number.isFinite(fromEnv) && fromEnv >= 1 ? Math.min(Math.floor(fromEnv), 600) : undefined;
-  buildCompanyNews({ budget, manual: process.env.GITHUB_EVENT_NAME === 'workflow_dispatch' || process.argv.includes('--force') }).catch((e) => {
+  const only = (process.env.COMPANY_NEWS_PROVIDERS ?? '').split(',').filter((x): x is 'google' | 'bing' => x === 'google' || x === 'bing');
+  buildCompanyNews({ budget, providers: only.length ? only : undefined, manual: process.env.GITHUB_EVENT_NAME === 'workflow_dispatch' || process.argv.includes('--force') }).catch((e) => {
     console.error(e);
     process.exitCode = 0; // optional data: never fail the workflow
   });

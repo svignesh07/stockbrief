@@ -23,6 +23,8 @@ export function aliasesFor(company: Pick<Company, 'name' | 'aliases'>): string[]
   add(base);
   const shorter = base.replace(TRAILING_GENERIC, '').trim();
   if (shorter !== base && shorter.split(/\s+/).length >= 2) add(shorter);
+  // "Mahindra & Mahindra" is also written "Mahindra and Mahindra"; the '&' is dropped when text is normalised.
+  if (base.includes('&')) add(base.replace(/\s*&\s*/g, ' and '));
   company.aliases.forEach(add);
   return [...out];
 }
@@ -49,7 +51,8 @@ export function companyTokens(companies: Company[]): Set<string> {
 export function symbolMentioned(rawText: string, symbol: string): boolean {
   const sym = symbol.toUpperCase();
   const esc = sym.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  if (sym.length <= 5) {
+  // A ticker containing '&' (M&M, M&MFIN, GMRP&UI) is never an ordinary word, so no market context is needed.
+  if (sym.length <= 5 && !sym.includes('&')) {
     const ctx = new RegExp(`(?:\\b(?:NSE|BSE)\\s*[:\\-]?\\s*${esc}\\b)|(?:\\(\\s*${esc}\\s*\\))|(?:\\b${esc}\\.(?:NS|BO)\\b)`);
     return ctx.test(rawText);
   }

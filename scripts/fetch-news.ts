@@ -16,7 +16,7 @@ import { createDefaultCompanies } from '../src/data/defaultCompanies';
 import { feedToRaw } from '../src/news/parsers/rss';
 import { SOURCES } from '../src/news/sources';
 import { DEFAULT_PUBLISHER_IDS, keepItem } from '../src/news/publishers';
-import { canonicalUrl } from '../src/utils/id';
+import { mergeItems } from '../src/news/merge';
 import type { Company, RawNewsItem } from '../src/types';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -25,7 +25,11 @@ const EXTRA = resolve(ROOT, 'config/extra-companies.json');
 const UA = 'StockBriefBot/1.0 (personal, non-commercial headline reader; respects robots/terms)';
 const TIMEOUT_MS = 20000;
 const KEEP_DAYS = 2;
-const MAX_ITEMS = 300;
+const MAX_ITEMS = 500;
+/** Pause between feeds so several feeds from one publisher are not requested back to back. */
+const FEED_PAUSE_MS = 1200;
+
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 export interface SourceReport {
   id: string;
@@ -86,8 +90,11 @@ export async function buildSnapshot(opts: { log?: boolean; companies?: Company[]
   const collected: RawNewsItem[] = [];
   const reports: SourceReport[] = [];
 
+  let first = true;
   for (const def of SOURCES) {
     if (!def.inSnapshot || !def.url) continue;
+    if (!first) await sleep(FEED_PAUSE_MS);
+    first = false;
     try {
       // General market feeds only, one request per feed per run. Company-specific
       // searches live in scripts/fetch-company-news.ts (budgeted and throttle-safe).
@@ -104,19 +111,20 @@ export async function buildSnapshot(opts: { log?: boolean; companies?: Company[]
   // The general market feeds are kept whole (they are small): the app filters them
   // in the browser against whatever the user follows, so a company followed AFTER
   // this snapshot was built still finds its stories.
-  const cutoff = Date.now() - KEEP_DAYS * 24 * 3600 * 1000;
-  const seen = new Set<string>();
-  const relevant = collected
-    .filter((i) => Date.parse(i.publishedAt) >= cutoff)
-    .filter((i) => keepItem(i, { publishers: DEFAULT_PUBLISHER_IDS }))
-    .filter((i) => {
-      const k = canonicalUrl(i.url);
-      if (seen.has(k)) return false;
-      seen.add(k);
-      return true;
-    })
-    .sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt))
-    .slice(0, MAX_ITEMS);
+  let previous: RawNewsItem[] = [];
+  try {
+    const old = JSON.parse(await readFile(OUT, 'utf8')) as { items?: RawNewsItem[] };
+    if (Array.isArray(old.items)) previous = old.items;
+  } catch {
+    /* first run: nothing to carry forward */
+  }
+  const relevant = mergeItems(
+    previous.filter((i) => keepItem(i, { publishers: DEFAULT_PUBLISHER_IDS })),
+    collected.filter((i) => keepItem(i, { publishers: DEFAULT_PUBLISHER_IDS })),
+    Date.now(),
+    KEEP_DAYS * 24 * 3600 * 1000,
+    MAX_ITEMS
+  );
 
   const anyOk = reports.some((r) => r.ok);
   if (!anyOk) {

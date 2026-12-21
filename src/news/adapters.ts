@@ -2,6 +2,7 @@ import type { Company, RawNewsItem, SourceStatus } from '../types';
 import type { SourceDef } from './sources';
 import { feedToRaw } from './parsers/rss';
 import { aliasesFor } from '../services/relevance';
+import { publisherSites } from './publishers';
 
 /**
  * Source adapters are independent: each takes its definition + context and
@@ -161,6 +162,17 @@ export function googleNewsUrl(company: Pick<Company, 'name' | 'aliases'>, base =
   const phrase = aliasesFor(company)[0] ?? company.name;
   const q = `"${phrase}" when:2d`;
   return `${base}?q=${encodeURIComponent(q)}&hl=en-IN&gl=IN&ceid=IN:en`;
+}
+
+/**
+ * Bing News RSS, restricted to the chosen publishers' sites. Unlike Google, Bing
+ * honours `site:`, so every result is already from a publisher the reader wants.
+ * Sorted newest first; about a dozen stories per query.
+ */
+export function bingNewsUrl(company: Pick<Company, 'name' | 'aliases'>, sites: string[] = publisherSites(), base = 'https://www.bing.com/news/search'): string {
+  const phrase = aliasesFor(company)[0] ?? company.name;
+  const q = `"${phrase}" (${sites.map((s) => `site:${s}`).join(' OR ')})`;
+  return `${base}?q=${encodeURIComponent(q)}&format=rss&setmkt=en-IN&qft=${encodeURIComponent('sortbydate="1"')}`;
 }
 
 export const googleNewsAdapter: Adapter = async (def, ctx) => {

@@ -17,22 +17,28 @@ export interface ShardEntry {
   count: number;
 }
 
-export interface ShardIndex {
-  generatedAt: string | null;
-  /** When a run last made requests (gates back-to-back runs). */
+/** Gate and back-off state of one search provider (each provider is throttled independently). */
+export interface ProviderState {
+  /** When a run last made requests with this provider (gates back-to-back runs). */
   lastRunAt: string | null;
   /** No requests are made before this time (set after a throttling signal). */
   cooldownUntil: string | null;
   /** Consecutive runs that ended in a throttling signal (drives the back-off). */
   strikes: number;
+}
+
+export interface ShardIndex extends ProviderState {
+  generatedAt: string | null;
+  /** Google's state is the top-level lastRunAt / cooldownUntil / strikes (kept for older cached indexes); other providers are here. */
+  providers?: { bing?: ProviderState };
   companies: Record<string, ShardEntry>;
 }
 
 export const EMPTY_INDEX: ShardIndex = { generatedAt: null, lastRunAt: null, cooldownUntil: null, strikes: 0, companies: {} };
 
 export const LIMITS = {
-  /** Searches per run. 60 searches x ~3.5 s = about 3.5 minutes. */
-  budget: 12,
+  /** Searches per provider per run (two providers: Google News and Bing News). 20 x 8 runs x 2 providers = 320 a day, so all 500 are refreshed inside the 48 h window. */
+  budget: 20,
   /** A company is not searched again sooner than this. */
   minAgeMs: 6 * 3600 * 1000,
   /** Automatic runs closer together than this make no requests (a push right after a scheduled run). */
@@ -109,7 +115,7 @@ export function cooldownHours(strikes: number): number {
 }
 
 /** May this run make any request at all? `manual` = someone pressed "Run workflow". */
-export function runGate(index: Pick<ShardIndex, 'cooldownUntil' | 'lastRunAt'>, now: number, manual = false): { run: boolean; reason?: string } {
+export function runGate(index: Pick<ProviderState, 'cooldownUntil' | 'lastRunAt'>, now: number, manual = false): { run: boolean; reason?: string } {
   const until = index.cooldownUntil ? Date.parse(index.cooldownUntil) : NaN;
   if (!Number.isNaN(until) && until > now) return { run: false, reason: `cooling down after a throttling signal until ${index.cooldownUntil}` };
   const last = index.lastRunAt ? Date.parse(index.lastRunAt) : NaN;

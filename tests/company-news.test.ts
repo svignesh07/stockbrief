@@ -17,6 +17,7 @@ const base = async (extra: object = {}) => ({
   sleep: async () => {},
   rand: () => 0.5,
   log: false,
+  providers: ['google'] as Array<'google' | 'bing'>,
   ...extra,
 });
 const readIndex = async (dir: string) => JSON.parse(await readFile(join(dir, 'index.json'), 'utf8')) as ShardIndex;
@@ -138,4 +139,71 @@ test('only the chosen publishers are kept, newest first, capped', () => {
   ];
   assert.deepEqual(keepChosenPublishers(list, 10).map((i) => i.sourceName), ['Livemint', 'The Hindu', 'NDTV Profit']);
   assert.equal(keepChosenPublishers(list, 2).length, 2);
+});
+
+// ---- second provider (Bing) ------------------------------------------------
+const bingFeed = (n: number, outlet = 'Livemint', who = 'Company') =>
+  `<?xml version="1.0"?><rss xmlns:News="x"><channel>${Array.from({ length: n }, (_, i) =>
+    `<item><title>${who} story ${i}</title><link>http://www.bing.com/news/apiclick.aspx?ref=FexRss&amp;aid=&amp;url=${encodeURIComponent(`https://www.livemint.com/news/b${i}`)}&amp;c=1</link><description>snippet ${i}</description><pubDate>${new Date(NOW - (i + 1) * 3600e3).toUTCString()}</pubDate><News:Source>${outlet}</News:Source></item>`).join('')}</channel></rss>`;
+
+const routed = (google: { status: number; body: string }, bing: { status: number; body: string }, calls: string[] = []) => async (url: string) => {
+  const which = url.includes('bing.com') ? 'bing' : 'google';
+  calls.push(which);
+  if (which !== 'bing') return google;
+  // a real search returns stories that name the company searched for
+  const phrase = /"([^"]+)"/.exec(decodeURIComponent(new URL(url).searchParams.get('q') ?? ''))?.[1] ?? 'Company';
+  return { ...bing, body: bing.body.replace(/Company story/g, `${phrase} story`) };
+};
+
+test('both providers search different companies and Bing links are unwrapped to the publisher URL', async () => {
+  const calls: string[] = [];
+  const o = await base({ budget: 3, providers: ['google', 'bing'], fetchText: routed({ status: 200, body: feed(2) }, { status: 200, body: bingFeed(3) }, calls) });
+  const r = await buildCompanyNews(o);
+  assert.equal(calls.filter((c) => c === 'google').length, 3);
+  assert.equal(calls.filter((c) => c === 'bing').length, 3);
+  assert.equal(r.written, 6, 'six different companies, not the same three twice');
+  const idx = await readIndex(o.outDir);
+  assert.equal(Object.keys(idx.companies).length, 6);
+  const bingShard = Object.entries(idx.companies).map(([, e]) => e.file);
+  const urls = (await Promise.all(bingShard.map(async (f) => JSON.parse(await readFile(join(o.outDir, f), 'utf8')).items.map((i: { url: string }) => i.url)))).flat();
+  assert.ok(urls.some((u: string) => u.startsWith('https://www.livemint.com/news/')), 'redirect unwrapped');
+  assert.ok(!urls.some((u: string) => u.includes('bing.com')));
+});
+
+test('a Google block does not stop Bing, and each keeps its own cool-down', async () => {
+  const o = await base({ budget: 3, providers: ['google', 'bing'], fetchText: routed({ status: 429, body: '' }, { status: 200, body: bingFeed(2) }) });
+  const r = await buildCompanyNews(o);
+  assert.equal(r.throttled, true);
+  assert.equal(r.written, 3, 'Bing still wrote its three');
+  const idx = await readIndex(o.outDir);
+  assert.ok(idx.cooldownUntil, 'Google is cooling down');
+  assert.equal(idx.providers?.bing?.cooldownUntil ?? null, null, 'Bing is not');
+  const calls: string[] = [];
+  await buildCompanyNews({ ...o, now: () => NOW + 3 * 3600e3, fetchText: routed({ status: 200, body: feed(1) }, { status: 200, body: bingFeed(1) }, calls) });
+  assert.ok(!calls.includes('google'), 'Google stays quiet during its cool-down');
+  assert.ok(calls.includes('bing'), 'Bing carries on');
+});
+
+test('a Bing block does not stop Google', async () => {
+  const o = await base({ budget: 2, providers: ['google', 'bing'], fetchText: routed({ status: 200, body: feed(2) }, { status: 403, body: '' }) });
+  const r = await buildCompanyNews(o);
+  assert.equal(r.written, 2);
+  const idx = await readIndex(o.outDir);
+  assert.equal(idx.cooldownUntil ?? null, null);
+  assert.ok(idx.providers?.bing?.cooldownUntil);
+});
+
+test('Bing stories that do not name the company are dropped', async () => {
+  const body = `<?xml version="1.0"?><rss xmlns:News="x"><channel>
+    <item><title>8th Pay Commission salary hike timeline</title><link>http://www.bing.com/news/apiclick.aspx?url=${encodeURIComponent('https://www.livemint.com/a')}</link><description>government employees</description><pubDate>${new Date(NOW - 3600e3).toUTCString()}</pubDate><News:Source>Livemint</News:Source></item>
+    <item><title>SYMBOLCO results beat estimates</title><link>http://www.bing.com/news/apiclick.aspx?url=${encodeURIComponent('https://www.livemint.com/b')}</link><description>x</description><pubDate>${new Date(NOW - 2 * 3600e3).toUTCString()}</pubDate><News:Source>Livemint</News:Source></item>
+  </channel></rss>`;
+  const kept: string[] = [];
+  const o = await base({ budget: 1, providers: ['bing'], fetchText: async () => ({ status: 200, body }) });
+  await buildCompanyNews(o);
+  const idx = await readIndex(o.outDir);
+  const sym = Object.keys(idx.companies)[0] as string;
+  const shard = JSON.parse(await readFile(join(o.outDir, idx.companies[sym].file), 'utf8'));
+  for (const i of shard.items) kept.push(i.headline);
+  assert.ok(!kept.some((h) => /pay commission/i.test(h)), 'the unrelated story is gone');
 });

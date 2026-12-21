@@ -17,12 +17,14 @@ test('recognises the chosen publishers by their usual names', () => {
   assert.equal(publisherIdOf('Rediff.com'), 'rediff');
   assert.equal(publisherIdOf('NDTV Profit'), 'ndtv-profit');
   assert.equal(publisherIdOf('India Today'), 'india-today');
+  assert.equal(publisherIdOf('CNBC TV18'), 'cnbc-tv18');
+  assert.equal(publisherIdOf('CNBCTV18'), 'cnbc-tv18');
+  assert.equal(publisherIdOf('Business Today'), 'business-today');
 });
 
 test('does not confuse similar names', () => {
   assert.equal(publisherIdOf('NDTV'), null, 'general NDTV is not NDTV Profit');
   assert.equal(publisherIdOf('The Hindustan Times'), null);
-  assert.equal(publisherIdOf('Business Today'), null);
   assert.equal(publisherIdOf('Minting Press'), null);
   assert.equal(publisherIdOf('LinkedIn'), null);
 });

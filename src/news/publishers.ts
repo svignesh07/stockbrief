@@ -15,16 +15,25 @@ export interface PublisherDef {
   name: string;
   /** Lower-case name patterns, tested against the start of the publisher name. */
   patterns: RegExp[];
+  /** Web domains, used to restrict a search to this publisher (site:). */
+  sites: string[];
 }
 
 export const PUBLISHERS: PublisherDef[] = [
-  { id: 'the-hindu', name: 'The Hindu (incl. BusinessLine)', patterns: [/^the hindu\b/, /^businessline\b/, /^hindu businessline\b/] },
-  { id: 'economic-times', name: 'The Economic Times', patterns: [/^(the )?economic times\b/, /^et (markets|now|prime|realty|telecom|auto|energyworld)\b/] },
-  { id: 'mint', name: 'Mint', patterns: [/^live ?mint\b/, /^mint\b/] },
-  { id: 'rediff', name: 'Rediff.com', patterns: [/^rediff/] },
-  { id: 'ndtv-profit', name: 'NDTV Profit', patterns: [/^ndtv profit\b/] },
-  { id: 'india-today', name: 'India Today', patterns: [/^india today\b/] },
+  { id: 'the-hindu', name: 'The Hindu (incl. BusinessLine)', patterns: [/^the hindu\b/, /^businessline\b/, /^hindu businessline\b/], sites: ['thehindu.com', 'thehindubusinessline.com'] },
+  { id: 'economic-times', name: 'The Economic Times', patterns: [/^(the )?economic times\b/, /^et /, /economictimes\.indiatimes\.com$/], sites: ['economictimes.indiatimes.com'] },
+  { id: 'mint', name: 'Mint', patterns: [/^live ?mint\b/, /^mint\b/], sites: ['livemint.com'] },
+  { id: 'rediff', name: 'Rediff.com', patterns: [/^rediff/], sites: ['rediff.com'] },
+  { id: 'ndtv-profit', name: 'NDTV Profit', patterns: [/^ndtv profit\b/], sites: ['ndtvprofit.com'] },
+  { id: 'cnbc-tv18', name: 'CNBC TV18', patterns: [/^cnbc[- ]?tv ?18\b/], sites: ['cnbctv18.com'] },
+  { id: 'business-today', name: 'Business Today', patterns: [/^business today\b/], sites: ['businesstoday.in'] },
+  { id: 'india-today', name: 'India Today', patterns: [/^india today\b/], sites: ['indiatoday.in'] },
 ];
+
+/** Domains of the given publishers (all of them by default). */
+export function publisherSites(ids: string[] = PUBLISHERS.map((p) => p.id)): string[] {
+  return PUBLISHERS.filter((p) => ids.includes(p.id)).flatMap((p) => p.sites);
+}
 
 export const DEFAULT_PUBLISHER_IDS = PUBLISHERS.map((p) => p.id);
 

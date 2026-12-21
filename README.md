@@ -73,7 +73,7 @@ A browser cannot read most news feeds directly: publishers do not send CORS head
 | Scheduled snapshot (`data/news-feed.json`) | Same-origin fetch | **Primary live path.** Only as fresh as the last run. |
 | RBI press releases RSS (official) | Snapshot; also direct browser attempt | Direct attempt reports its failure if blocked. Only releases naming a tracked company are kept. |
 | Google News RSS per-company search | Per-company files built by the workflow (optional direct) | Headlines + links only. Unofficial, community-documented feed; Google may change it. Links go through news.google.com to the publisher. |
-| ET Markets, Mint, Business Standard, BusinessLine RSS | Snapshot (optional direct) | Headline + link + <=280-char snippet only. |
+| Publisher section feeds: ET (Markets, Industry, Companies), Mint (Markets, Companies), The Hindu (Business, Industry), BusinessLine (Markets, Companies), Rediff.com (Money, News), CNBC TV18 (Markets, Business), Business Today, NDTV Profit (via its feedburner feed) | Snapshot (optional direct) | Headline + link + <=280-char snippet only. One request per feed per run, fetched whole and matched against whatever you follow in the browser, so they cover all NIFTY 500 companies without per-company searches, but only the companies the publisher actually wrote about. The previous snapshot is carried forward through the Actions cache, so 48 hours accumulate. India Today (no current business feed), Business Standard, Moneycontrol and Zee Business (HTTP 403), Financial Express (no real feed) and the direct NDTV Profit feed (403) are not available; Times of India, Hindustan Times, Indian Express, Zee Business and ThePrint were tested and rarely name a listed company, so they are not used. |
 | **NSE corporate announcements** | **Not used** | Undocumented endpoints, session cookies, no CORS, bot protection. Use the "Open on NSE" link on each company page. |
 | **BSE corporate announcements** | **Not used** | Unofficial JSON endpoints needing header spoofing; would mean working around access controls. |
 | Company IR pages | **Not used** | No standard format; the adapter interface (`src/news/adapters.ts`) is ready for per-company adapters. |
@@ -87,13 +87,13 @@ A browser cannot read most news feeds directly: publishers do not send CORS head
 
 ### Company news for all of NIFTY 500 (throttle-safe)
 
-`scripts/fetch-company-news.ts` writes one small file per company (`public/data/news/<SYMBOL>.json`, newest 12 stories from the last 48 hours, chosen publishers only) plus `news/index.json`. The app downloads only the files for companies you follow. Google News is searched gently, because shared runner IPs are easy to throttle:
+`scripts/fetch-company-news.ts` writes one small file per company (`public/data/news/<SYMBOL>.json`, newest 12 stories from the last 48 hours, chosen publishers only) plus `news/index.json`. The app downloads only the files for companies you follow. Two search engines are used, **Google News** and **Bing News** (Bing is restricted to your chosen publishers' sites, which it honours; Google is not, so its results are filtered afterwards). Each has its own budget and its own throttle state, so a block from one never stops the other. Searches are gentle, because shared runner IPs are easy to throttle:
 
-- **Budget:** 12 searches per run, stalest companies first (defaults and `config/priority-companies.json` first, capped at half the budget), so all 500 rotate through in about five days.
+- **Budget:** 20 searches per engine per run (40 in total), stalest companies first (defaults and `config/priority-companies.json` first, capped at half the budget). That is about 320 searches a day, so all 500 companies are refreshed roughly every two days, inside the 48-hour window. This budget is an experiment: if either engine throttles, it stops at once and pauses.
 - **Pace:** one request at a time with a random 10-20 s pause.
 - **Stops at the first throttling signal** (HTTP 429/403/503 or a block page) and stays quiet for 6 h, doubling up to 48 h if it keeps happening. Shards already collected are never deleted.
 - **No repeats:** nothing is re-searched within 6 h, and back-to-back automatic runs (for example pushes) make no requests. The index and files are carried between runs in the Actions cache.
-- **Slow fill:** coverage grows with every run; there is deliberately no "fetch all 500 now" option, because a burst is what gets an IP blocked (a first attempt was throttled after 17 searches at 2.5-4.5 s). Put the companies you care about in `config/priority-companies.json` (a list of symbols) to have them searched first.
+- **No bulk fetch:** there is deliberately no "fetch all 500 now" option, because a burst is what gets an IP blocked (a first attempt was throttled after 17 searches at 2.5-4.5 s). Put the companies you care about in `config/priority-companies.json` (a list of symbols) to have them searched first.
 - Companies outside NIFTY 500 are searched only if listed in `config/extra-companies.json`:
 
 ```json
@@ -102,7 +102,7 @@ A browser cannot read most news feeds directly: publishers do not send CORS head
 
 ### Less noise: 48 hours, a few publishers
 
-The same story is usually carried by dozens of outlets, so only these publishers are collected (`src/news/publishers.ts`): The Hindu (incl. BusinessLine), The Economic Times, Mint, Rediff.com, NDTV Profit and India Today. Stories from every other outlet are dropped when the news files are built, so they are never stored or downloaded. Official sources such as RBI are always kept. In Settings > Publishers you can untick any of the six.
+The same story is usually carried by dozens of outlets, so only these publishers are collected (`src/news/publishers.ts`): The Hindu (incl. BusinessLine), The Economic Times, Mint, Rediff.com, NDTV Profit, India Today, CNBC TV18 and Business Today. Stories from every other outlet are dropped when the news files are built, so they are never stored or downloaded. Official sources such as RBI are always kept. In Settings > Publishers you can untick any of them (publishers added after you first saved your settings start unticked).
 
 Only the last **48 hours** of news is collected and cached; the app's time filters are 24 hours and 48 hours.
 

@@ -66,7 +66,7 @@ export function parseFeed(xml: string): ParsedFeedItem[] {
     const published = toIso(
       tagText(block, 'pubDate') || tagText(block, 'dc:date') || tagText(block, 'published') || tagText(block, 'updated')
     );
-    const srcMatch = /<source(?:\s[^>]*)?>([\s\S]*?)<\/source>/i.exec(block);
+    const srcMatch = /<(?:News:)?source(?:\s[^>]*)?>([\s\S]*?)<\/(?:News:)?source>/i.exec(block);
     const sourceName = srcMatch && srcMatch[1] ? stripHtml(unwrapCdata(srcMatch[1])) : undefined;
     if (!title || !/^https?:\/\//i.test(link)) continue;
     out.push({ title, link, description, published, sourceName });
@@ -87,7 +87,21 @@ export interface ParseResult {
 }
 
 /** Convert parsed feed items into RawNewsItems (drops items without a valid date). */
-export function feedToRaw(xml: string, ctx: FeedContext, opts: { googleNews?: boolean } = {}): ParseResult {
+/** Bing News wraps each link in a redirect; the publisher's own URL is in its `url` parameter. */
+export function unwrapBingLink(link: string): string {
+  try {
+    const u = new URL(link);
+    if (/(^|\.)bing\.com$/i.test(u.hostname)) {
+      const target = u.searchParams.get('url');
+      if (target && /^https?:\/\//i.test(target)) return target;
+    }
+  } catch {
+    /* keep the original link */
+  }
+  return link;
+}
+
+export function feedToRaw(xml: string, ctx: FeedContext, opts: { googleNews?: boolean; bing?: boolean } = {}): ParseResult {
   const parsed = parseFeed(xml);
   const items: RawNewsItem[] = [];
   let skippedNoDate = 0;
@@ -100,12 +114,12 @@ export function feedToRaw(xml: string, ctx: FeedContext, opts: { googleNews?: bo
     // Google News descriptions just repeat the title as a link list.
     if (opts.googleNews || summary === p.title || summary.startsWith(p.title)) summary = '';
     items.push({
-      url: p.link,
+      url: opts.bing ? unwrapBingLink(p.link) : p.link,
       headline: p.title,
       summary: truncate(summary, SUMMARY_MAX),
       publishedAt: p.published,
       sourceId: ctx.sourceId,
-      sourceName: opts.googleNews && p.sourceName ? p.sourceName : ctx.sourceName,
+      sourceName: (opts.googleNews || opts.bing) && p.sourceName ? p.sourceName : ctx.sourceName,
       sourceType: ctx.sourceType,
       hintSymbols: ctx.hintSymbols,
     });
