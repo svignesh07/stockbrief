@@ -196,7 +196,7 @@ export function CompanyPage({ id }: { id: string }) {
           <label className="label" htmlFor="thesis">
             Why do you own or follow this company?
           </label>
-          <textarea id="thesis" className="input min-h-24" value={company.thesis} onChange={(e) => patch({ thesis: e.target.value })} placeholder="e.g. Improving asset quality and a re-rating of public sector banks." />
+          <textarea id="thesis" className="input min-h-24" value={company.thesis} onChange={(e) => patch({ thesis: e.target.value })} placeholder="Why you follow this company." />
         </div>
         <div>
           <label className="label" htmlFor="horizon">

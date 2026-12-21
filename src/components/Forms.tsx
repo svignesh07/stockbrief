@@ -40,14 +40,14 @@ export function CompanyFormModal({ existing, onSave, onClose }: CompanyFormProps
           <label className="label" htmlFor="co-name">
             Company name
           </label>
-          <input id="co-name" className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Bank of Maharashtra" autoFocus />
+          <input id="co-name" className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="Company name" autoFocus />
         </div>
         <div className="grid grid-cols-3 gap-3">
           <div className="col-span-2">
             <label className="label" htmlFor="co-symbol">
               Symbol
             </label>
-            <input id="co-symbol" className="input uppercase" value={symbol} onChange={(e) => setSymbol(e.target.value)} placeholder="MAHABANK" />
+            <input id="co-symbol" className="input uppercase" value={symbol} onChange={(e) => setSymbol(e.target.value)} placeholder="Exchange symbol" />
           </div>
           <div>
             <label className="label" htmlFor="co-ex">
@@ -63,19 +63,19 @@ export function CompanyFormModal({ existing, onSave, onClose }: CompanyFormProps
           <label className="label" htmlFor="co-web">
             Website (only used to show the logo, optional)
           </label>
-          <input id="co-web" className="input" value={website} onChange={(e) => setWebsite(e.target.value)} placeholder="e.g. olaelectric.com" inputMode="url" autoCapitalize="none" />
+          <input id="co-web" className="input" value={website} onChange={(e) => setWebsite(e.target.value)} placeholder="Website (optional)" inputMode="url" autoCapitalize="none" />
         </div>
         <div>
           <label className="label" htmlFor="co-alias">
             Other names used in news (comma-separated, optional)
           </label>
-          <input id="co-alias" className="input" value={aliases} onChange={(e) => setAliases(e.target.value)} placeholder="e.g. BoM, Maha Bank" />
+          <input id="co-alias" className="input" value={aliases} onChange={(e) => setAliases(e.target.value)} placeholder="Other names, separated by commas" />
         </div>
         <div>
           <label className="label" htmlFor="co-kw">
             Sector keywords for industry news (comma-separated, optional)
           </label>
-          <input id="co-kw" className="input" value={keywords} onChange={(e) => setKeywords(e.target.value)} placeholder="e.g. psu banks, repo rate" />
+          <input id="co-kw" className="input" value={keywords} onChange={(e) => setKeywords(e.target.value)} placeholder="Topics to watch, separated by commas" />
         </div>
         {error && (
           <p role="alert" className="text-sm text-red-600 dark:text-red-400">
@@ -153,7 +153,7 @@ export function HoldingFormModal({ existing, onSave, onClose }: HoldingFormProps
             <label className="label" htmlFor="hold-search">
               Company (search by name or symbol)
             </label>
-            <input id="hold-search" className="input" value={q} onChange={(e) => setQ(e.target.value)} placeholder="e.g. Bank of Maharashtra" autoFocus autoComplete="off" />
+            <input id="hold-search" className="input" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by company name or symbol" autoFocus autoComplete="off" />
             {needle && (
               <ul className="mt-1 divide-y divide-rule overflow-hidden rounded-lg border border-rule dark:divide-line-dark dark:border-line-dark">
                 {results.map((o) => (
@@ -174,13 +174,13 @@ export function HoldingFormModal({ existing, onSave, onClose }: HoldingFormProps
             <label className="label" htmlFor="hold-qty">
               Quantity (shares)
             </label>
-            <input id="hold-qty" className="input" inputMode="decimal" value={quantity} onChange={(e) => setQuantity(e.target.value)} placeholder="50" />
+            <input id="hold-qty" className="input" inputMode="decimal" value={quantity} onChange={(e) => setQuantity(e.target.value)} placeholder="Number of shares" />
           </div>
           <div>
             <label className="label" htmlFor="hold-price">
               Price per share (INR)
             </label>
-            <input id="hold-price" className="input" inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="93.83" />
+            <input id="hold-price" className="input" inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="Price per share" />
           </div>
         </div>
         <div>
@@ -239,13 +239,13 @@ export function TransactionFormModal({ initial, onSave, onClose }: TxFormProps) 
             <label className="label" htmlFor="tx-qty">
               Quantity (shares)
             </label>
-            <input id="tx-qty" className="input" inputMode="decimal" value={quantity} onChange={(e) => setQuantity(e.target.value)} placeholder="50" autoFocus />
+            <input id="tx-qty" className="input" inputMode="decimal" value={quantity} onChange={(e) => setQuantity(e.target.value)} placeholder="Number of shares" autoFocus />
           </div>
           <div>
             <label className="label" htmlFor="tx-price">
               Price per share (INR)
             </label>
-            <input id="tx-price" className="input" inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="93.83" />
+            <input id="tx-price" className="input" inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="Price per share" />
           </div>
         </div>
         <div>
