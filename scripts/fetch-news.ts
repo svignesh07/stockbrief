@@ -118,13 +118,17 @@ export async function buildSnapshot(opts: { log?: boolean; companies?: Company[]
     log(`[news] ${def.id}: ${reports[reports.length - 1]?.ok ? 'ok' : 'FAILED'} ${JSON.stringify(reports[reports.length - 1])}`);
   }
 
-  // Keep only stories that mention a tracked company or its sector keywords,
-  // so the published file stays small and on-topic.
+  // Per-company searches are already about a tracked company. The general market
+  // feeds are kept whole (they are small): the app filters them in the browser
+  // against whatever the user follows, so a company followed AFTER this snapshot
+  // was built still finds its stories. Filtering them here is what made newly
+  // followed companies show "no news" on the hosted site.
+  const perCompanyIds = new Set(SOURCES.filter((s) => s.kind === 'google-news').map((s) => s.id));
   const cutoff = Date.now() - KEEP_DAYS * 24 * 3600 * 1000;
   const seen = new Set<string>();
   const relevant = collected
     .filter((i) => Date.parse(i.publishedAt) >= cutoff)
-    .filter((i) => matchCompanies(i, companies).relevance !== null)
+    .filter((i) => !perCompanyIds.has(i.sourceId) || matchCompanies(i, companies).relevance !== null)
     .filter((i) => {
       const k = canonicalUrl(i.url);
       if (seen.has(k)) return false;

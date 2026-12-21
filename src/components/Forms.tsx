@@ -1,46 +1,40 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
-import type { Company, Exchange, HoldingStatus } from '../types';
+import type { Company, Exchange } from '../types';
+import { NIFTY500 } from '../data/nifty500';
 import { validateCompany, validateTransaction } from '../services/portfolio';
 import { companyFromForm } from '../services/store';
 import { Modal } from './Modal';
 
 interface CompanyFormProps {
   existing: Company[];
-  editing?: Company;
-  onSave: (c: Omit<Company, 'id'>, editingId?: string) => void;
+  onSave: (c: Omit<Company, 'id'>) => void;
   onClose: () => void;
 }
 
-export function CompanyFormModal({ existing, editing, onSave, onClose }: CompanyFormProps) {
-  const [name, setName] = useState(editing?.name ?? '');
-  const [symbol, setSymbol] = useState(editing?.symbol ?? '');
-  const [exchange, setExchange] = useState<Exchange>(editing?.exchange ?? 'NSE');
-  const [status, setStatus] = useState<HoldingStatus>(editing?.status ?? 'WATCHLIST');
-  const [website, setWebsite] = useState(editing?.website ?? '');
-  const [aliases, setAliases] = useState(editing?.aliases.join(', ') ?? '');
-  const [keywords, setKeywords] = useState(editing?.industryKeywords.join(', ') ?? '');
+/** Adds a company that is not in the NIFTY 500 list to the watchlist. Companies are not edited afterwards: remove and re-add. */
+export function CompanyFormModal({ existing, onSave, onClose }: CompanyFormProps) {
+  const [name, setName] = useState('');
+  const [symbol, setSymbol] = useState('');
+  const [exchange, setExchange] = useState<Exchange>('NSE');
+  const [website, setWebsite] = useState('');
+  const [aliases, setAliases] = useState('');
+  const [keywords, setKeywords] = useState('');
   const [error, setError] = useState<string | null>(null);
 
   function submit(e: FormEvent) {
     e.preventDefault();
-    const err = validateCompany({ name, symbol, exchange }, existing, editing?.id);
+    const err = validateCompany({ name, symbol, exchange }, existing);
     if (err) {
       setError(err);
       return;
     }
-    const base = companyFromForm({ name, symbol, exchange, status, aliases, industryKeywords: keywords, website });
-    onSave(
-      editing
-        ? { ...editing, ...base, thesis: editing.thesis, horizon: editing.horizon, notes: editing.notes, transactions: editing.transactions }
-        : base,
-      editing?.id
-    );
+    onSave(companyFromForm({ name, symbol, exchange, status: 'WATCHLIST', aliases, industryKeywords: keywords, website }));
     onClose();
   }
 
   return (
-    <Modal title={editing ? `Edit ${editing.symbol}` : 'Add company'} onClose={onClose}>
+    <Modal title="Add a company to your watchlist" onClose={onClose}>
       <form onSubmit={submit} className="space-y-3" noValidate>
         <div>
           <label className="label" htmlFor="co-name">
@@ -64,15 +58,6 @@ export function CompanyFormModal({ existing, editing, onSave, onClose }: Company
               <option value="BSE">BSE</option>
             </select>
           </div>
-        </div>
-        <div>
-          <label className="label" htmlFor="co-status">
-            Status
-          </label>
-          <select id="co-status" className="input" value={status} onChange={(e) => setStatus(e.target.value as HoldingStatus)}>
-            <option value="WATCHLIST">Watchlist</option>
-            <option value="OWNED">Owned</option>
-          </select>
         </div>
         <div>
           <label className="label" htmlFor="co-web">
@@ -102,7 +87,120 @@ export function CompanyFormModal({ existing, editing, onSave, onClose }: Company
             Cancel
           </button>
           <button type="submit" className="btn btn-primary">
-            {editing ? 'Save changes' : 'Add company'}
+            Add to watchlist
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+interface HoldingFormProps {
+  /** Companies already in the app (watchlist or portfolio); they are offered first. */
+  existing: Company[];
+  onSave: (v: { symbol: string; name: string; tx: { date: string; quantity: number; price: number } }) => void;
+  onClose: () => void;
+}
+
+/** Portfolio: pick a company, then record the purchase. */
+export function HoldingFormModal({ existing, onSave, onClose }: HoldingFormProps) {
+  const [q, setQ] = useState('');
+  const [picked, setPicked] = useState<{ symbol: string; name: string } | null>(null);
+  const [date, setDate] = useState('');
+  const [quantity, setQuantity] = useState('');
+  const [price, setPrice] = useState('');
+  const [error, setError] = useState<string | null>(null);
+
+  const options = useMemo(() => {
+    const out = new Map<string, { symbol: string; name: string; hay: string }>();
+    for (const c of existing) out.set(c.symbol.toUpperCase(), { symbol: c.symbol, name: c.name, hay: `${c.symbol} ${c.name}`.toLowerCase() });
+    for (const [sym, name] of NIFTY500) if (!out.has(sym.toUpperCase())) out.set(sym.toUpperCase(), { symbol: sym, name, hay: `${sym} ${name}`.toLowerCase() });
+    return [...out.values()];
+  }, [existing]);
+  const needle = q.trim().toLowerCase();
+  const results = needle ? options.filter((o) => o.hay.includes(needle)).slice(0, 8) : [];
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    if (!picked) {
+      setError('Choose the company you bought.');
+      return;
+    }
+    const r = validateTransaction({ date, quantity, price });
+    if (!r.ok) {
+      setError(r.error);
+      return;
+    }
+    onSave({ ...picked, tx: r.value });
+    onClose();
+  }
+
+  return (
+    <Modal title="Add a holding" onClose={onClose}>
+      <form onSubmit={submit} className="space-y-3" noValidate>
+        {picked ? (
+          <div className="flex items-center justify-between gap-2 rounded-lg border border-rule px-3 py-2 dark:border-line-dark">
+            <div className="min-w-0">
+              <div className="truncate text-sm font-medium">{picked.name}</div>
+              <div className="muted text-xs">{picked.symbol}</div>
+            </div>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPicked(null)}>
+              Change
+            </button>
+          </div>
+        ) : (
+          <div>
+            <label className="label" htmlFor="hold-search">
+              Company (search by name or symbol)
+            </label>
+            <input id="hold-search" className="input" value={q} onChange={(e) => setQ(e.target.value)} placeholder="e.g. Bank of Maharashtra" autoFocus autoComplete="off" />
+            {needle && (
+              <ul className="mt-1 divide-y divide-rule overflow-hidden rounded-lg border border-rule dark:divide-line-dark dark:border-line-dark">
+                {results.map((o) => (
+                  <li key={o.symbol}>
+                    <button type="button" className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm hover:bg-black/5 dark:hover:bg-white/5" onClick={() => setPicked({ symbol: o.symbol, name: o.name })}>
+                      <span className="truncate">{o.name}</span>
+                      <span className="muted shrink-0 text-xs">{o.symbol}</span>
+                    </button>
+                  </li>
+                ))}
+                {!results.length && <li className="muted px-3 py-2 text-sm">Not found. Add it from Discover first (&ldquo;Add a company that isn&apos;t listed&rdquo;), then come back.</li>}
+              </ul>
+            )}
+          </div>
+        )}
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="label" htmlFor="hold-qty">
+              Quantity (shares)
+            </label>
+            <input id="hold-qty" className="input" inputMode="decimal" value={quantity} onChange={(e) => setQuantity(e.target.value)} placeholder="50" />
+          </div>
+          <div>
+            <label className="label" htmlFor="hold-price">
+              Price per share (INR)
+            </label>
+            <input id="hold-price" className="input" inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="93.83" />
+          </div>
+        </div>
+        <div>
+          <label className="label" htmlFor="hold-date">
+            Purchase date (optional)
+          </label>
+          <input id="hold-date" type="date" className="input" value={date} onChange={(e) => setDate(e.target.value)} />
+        </div>
+        <p className="muted">This is your own purchase record. It is not linked to any broker and is never uploaded.</p>
+        {error && (
+          <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+            {error}
+          </p>
+        )}
+        <div className="flex justify-end gap-2">
+          <button type="button" className="btn btn-ghost" onClick={onClose}>
+            Cancel
+          </button>
+          <button type="submit" className="btn btn-primary">
+            Save holding
           </button>
         </div>
       </form>

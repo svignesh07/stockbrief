@@ -6,7 +6,7 @@ A personal, **zero-cost, local-first** investment news briefing for Indian retai
 
 > *Show me what matters to my investments. Hide everything else.*
 
-StockBrief is **not** a trading app and **not** a recommendation engine. It never produces buy/sell instructions and shows **no prices**.
+StockBrief is **not** a trading app and **not** a recommendation engine. It never produces buy/sell instructions. It shows no live quotes: your net worth uses **delayed prices from a scheduled snapshot**, with the time stamped next to it.
 
 - Static website: React + TypeScript + Vite + Tailwind CSS. No backend, no database, no API keys, no accounts, no paid services.
 - Your portfolio, thesis, notes and saved stories live only in your browser (`localStorage`).
@@ -19,8 +19,11 @@ StockBrief is **not** a trading app and **not** a recommendation engine. It neve
 | Area | What it does |
 |---|---|
 | Dashboard | Greeting, date, last successful refresh, a written briefing sentence built from the day's real events (with relevant / high-priority / positive / negative counts), company strip, important stories, per-company news, portfolio, watchlist, Refresh button. |
+| Menu & About | A hamburger menu (every screen size) holds About, Settings and the theme switch (System / Light / Dark). The About page explains what the app is, where the news comes from, how stories are rated and its limits. |
+| Fresh news cadence | The hosted news file is rebuilt by a scheduled workflow every 3 hours; the app says so on Home, in Settings and on the About page. Refresh news loads the latest copy but cannot be newer than that. |
 | Honest data state | Offline, stale (>24h), never-collected and failed-source states are shown explicitly. No fabricated news, ever. |
-| Watchlist & portfolio | Starts empty: nothing followed and no holdings. Users follow companies from the Discover page (a Following tab with one-tap Unfollow and Undo, plus a browsable NIFTY 500 list) and add their own positions on their device. Add / edit / remove, mark owned or watchlist, thesis, horizon, notes, multiple purchases with weighted average cost. |
+| Discover (watchlist) | Starts empty. A Watchlist tab (one-tap Remove with Undo) plus a browsable NIFTY 500 list; companies outside the list can be added by hand. Companies are not edited after adding: remove and re-add. |
+| Portfolio | Your net worth at the latest delayed prices (with gain/loss, today's change and the "as of" time), plus what you bought: add holdings (company, quantity, price, date), multiple purchases per company with weighted average cost. Holdings without a price are counted at cost and marked. Each company page also holds a thesis, horizon and notes. Interactive charts ([Recharts](https://recharts.org), MIT): money invested over time (6M / 1Y / All), month-by-month rhythm, a donut + ranked list of allocation by company or sector, and milestone progress. Every chart has a hover/tap tooltip and a table view. |
 | Relevance | Company-name, alias and ticker matching (short tickers like `IDEA` need market context such as `NSE: IDEA`), plus sector keywords. Unrelated stories are dropped. |
 | De-duplication | Headline normalisation, synonym collapsing, token similarity, time window, period/figure guards. Five outlets on one incident become **one event** with five links; different events about the same company are **not** merged. |
 | Classification | Transparent keyword rules for priority (CRITICAL/HIGH/MEDIUM/LOW), sentiment (POSITIVE/NEGATIVE/NEUTRAL/MIXED) and 17 categories. Every card explains *why* it got its priority. **Rule-based, not AI.** |
@@ -92,6 +95,18 @@ To collect news in the snapshot for companies beyond the four built-in ones (Ban
 
 ---
 
+## Prices (net worth)
+
+`scripts/fetch-prices.ts` builds `public/data/prices.json` (latest price and previous close for every NIFTY 500 company) from Yahoo Finance's **unofficial** `spark` endpoint. Only the scheduled workflow / your own machine ever calls it; the browser just reads the static file. It is called sparsely:
+
+- **Batched**: ~20 symbols per request, about 25 requests for the whole list.
+- **Skipped when recent**: not again within 3 hours of the stored file.
+- **Skipped when final**: when the NSE market is closed and the stored file is already from after the last close (see `src/services/marketHours.ts`; holidays are not modelled).
+- **Cached between workflow runs** (`actions/cache`), so pushes do not trigger extra calls. `indices.json` follows the same rules.
+- It stops at the first HTTP 429/403 and keeps what it has. `npm run fetch-prices -- --force` overrides the skips.
+
+Limits: delayed/end-of-day, NSE symbols only (a company without a price is counted at cost and marked), and splits/bonus issues are not adjusted. The endpoint is unofficial and may change or throttle.
+
 ## Data limitations
 
 - **No prices.** No verified, permitted free source exists for them, so none are shown. Portfolio figures are your own purchase cost (quantity x price you entered), never market value or P&L.
@@ -125,7 +140,7 @@ GitHub's free tier: scheduled workflows can be delayed or paused after 60 days o
 ```
 src/
   components/    UI pieces (EventCard, Badges, Forms, StatusBanner, icons...)
-  pages/         Dashboard, CompanyPage, PortfolioPage, NewsPage, SettingsPage
+  pages/         Dashboard, CompanyPage, PortfolioPage, DiscoverPage, NewsPage, AboutPage, SettingsPage
   layouts/       Shell (mobile tab bar / desktop sidebar)
   services/      portfolio maths, relevance matching, store (reducer, persistence, import/export)
   news/          source registry, adapters, RSS parser, collector, pipeline, filters
@@ -154,7 +169,7 @@ tests/           node:test suites
 |---|---|
 | Home shows "No news has been collected yet" | The news file has not been generated. In dev, press **Refresh news** and watch the terminal for `[news]` lines. Otherwise run `npm run fetch-news`. Check Settings > News sources. This is not a browser CORS problem: feeds are fetched by Node, not the browser. |
 | Every feed shows FAILED in the terminal | Your network, VPN, proxy or firewall is blocking outbound requests from Node. Allow the hosts, or set `HTTPS_PROXY`. |
-| A logo shows initials | The company site has no usable icon at `/apple-touch-icon.png` or `/favicon.ico`, or logos are off in Settings. Edit the website in the company form. |
+| A logo shows initials | The company site has no usable icon at `/apple-touch-icon.png` or `/favicon.ico`, or logos are off in Settings. Remove the company and add it again with its website filled in. |
 | "News may be out of date" banner | Snapshot older than 24h. The scheduled workflow may be delayed/paused, or you have not re-run `fetch-news`. |
 | A source shows FAILED | Feed URL changed, blocked you, or (for direct fetches) CORS. Failures are isolated; others still work. |
 | Changes lost on close | Browser is blocking localStorage (private mode). Use Export JSON. |

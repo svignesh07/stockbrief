@@ -83,6 +83,7 @@ export const Sun = make(
   'Sun'
 );
 export const Moon = make(<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />, 'Moon');
+export const Menu = make(<path d="M4 6h16M4 12h16M4 18h16" />, 'Menu');
 export const Plus = make(<path d="M5 12h14M12 5v14" />, 'Plus');
 export const Trash2 = make(
   <>

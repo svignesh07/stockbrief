@@ -11,11 +11,13 @@ import { formatDateTime, formatInr, formatLongDate, greeting, timeAgo } from '..
 import { inWindow } from '../news/filters';
 import { buildBriefing } from '../news/briefing';
 import { portfolioTotals } from '../services/portfolio';
+import { valuePortfolio } from '../services/prices';
+import { SNAPSHOT_REFRESH_HOURS } from '../news/sources';
 
 const RANK = { CRITICAL: 0, HIGH: 1, MEDIUM: 2, LOW: 3 } as const;
 
 export function Dashboard() {
-  const { state, dispatch, events, now, cache, loading, refresh, freshness } = useApp();
+  const { state, dispatch, events, now, cache, loading, refresh, freshness, prices } = useApp();
   const window_ = state.prefs.briefingWindow;
   const today = new Date(now);
 
@@ -34,6 +36,7 @@ export function Dashboard() {
   const owned = state.companies.filter((c) => c.status === 'OWNED');
   const watch = state.companies.filter((c) => c.status === 'WATCHLIST');
   const totals = portfolioTotals(state.companies);
+  const valuation = useMemo(() => valuePortfolio(state.companies, prices), [state.companies, prices]);
 
   const byCompany = (symbol: string): NewsEvent[] => events.filter((e) => e.symbols.includes(symbol));
   const hasAnyNews = events.length > 0;
@@ -69,6 +72,9 @@ export function Dashboard() {
           <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400" data-testid="last-refresh">
             Last successful refresh: {cache.lastSuccessAt ? `${formatDateTime(cache.lastSuccessAt)} (${timeAgo(cache.lastSuccessAt, now)})` : 'never'}
             {cache.dataAsOf && <>, data generated {formatDateTime(cache.dataAsOf)}</>}
+          </p>
+          <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400" data-testid="refresh-cadence">
+            The news feed is rebuilt automatically every {SNAPSHOT_REFRESH_HOURS} hours. Refresh news loads the latest copy; it cannot be newer than that.
           </p>
         </div>
         <button type="button" className="btn btn-primary shrink-0" onClick={() => void refresh(true)} disabled={loading} data-testid="refresh">
@@ -212,20 +218,31 @@ export function Dashboard() {
           <div className="space-y-2">
             {owned.map((c) => {
               const list = byCompany(c.symbol);
-              return <CompanyRow key={c.id} company={c} newsCount={list.length} criticalCount={list.filter((e) => e.importance === 'CRITICAL' || e.importance === 'HIGH').length} />;
+              return <CompanyRow key={c.id} company={c} value={valuation.holdings.get(c.symbol.toUpperCase())} newsCount={list.length} criticalCount={list.filter((e) => e.importance === 'CRITICAL' || e.importance === 'HIGH').length} />;
             })}
             <p className="muted">
-              Total invested (purchase cost, not market value): <strong>{formatInr(totals.totalInvested)}</strong> across {totals.holdings} holding{totals.holdings === 1 ? '' : 's'}. No live prices are shown.
+              {valuation.priced > 0 ? (
+                <>
+                  Net worth <strong>{formatInr(valuation.currentValue)}</strong> on {formatInr(totals.totalInvested)} invested across {totals.holdings} holding{totals.holdings === 1 ? '' : 's'}, at delayed prices as of {formatDateTime(valuation.asOf)}.
+                </>
+              ) : (
+                <>
+                  Total invested: <strong>{formatInr(totals.totalInvested)}</strong> across {totals.holdings} holding{totals.holdings === 1 ? '' : 's'}. Current prices are not available.
+                </>
+              )}
             </p>
           </div>
         ) : (
-          <EmptyState title="No owned companies">Mark a company as owned on the Portfolio page to track your purchase cost.</EmptyState>
+          <EmptyState title="No holdings yet">Add what you bought on the Portfolio page to track your invested amount.</EmptyState>
         )}
       </section>
 
       <section aria-label="Watchlist">
         <h2 className="section-title">
           <span>Watchlist</span>
+          <button type="button" className="link text-sm font-normal" onClick={() => navigate('/discover')}>
+            Manage
+          </button>
         </h2>
         {watch.length ? (
           <div className="space-y-2">
@@ -235,7 +252,7 @@ export function Dashboard() {
             })}
           </div>
         ) : (
-          <EmptyState title="Your watchlist is empty">Add companies on the Portfolio page.</EmptyState>
+          <EmptyState title="Your watchlist is empty">Add companies you want news about on the Discover page.</EmptyState>
         )}
       </section>
     </div>

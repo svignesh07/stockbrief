@@ -6,6 +6,7 @@ export type Route =
   | { name: 'portfolio' }
   | { name: 'discover' }
   | { name: 'settings' }
+  | { name: 'about' }
   | { name: 'company'; id: string };
 
 export function parseHash(hash: string): Route {
@@ -15,6 +16,7 @@ export function parseHash(hash: string): Route {
   if (parts[0] === 'discover') return { name: 'discover' };
   if (parts[0] === 'portfolio') return { name: 'portfolio' };
   if (parts[0] === 'settings') return { name: 'settings' };
+  if (parts[0] === 'about') return { name: 'about' };
   if (parts[0] === 'company' && parts[1]) return { name: 'company', id: decodeURIComponent(parts[1]) };
   return { name: 'home' };
 }

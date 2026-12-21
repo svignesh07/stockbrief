@@ -39,6 +39,17 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # Keep Yahoo calls sparse: restore the last prices/indices so the fetch
+      # scripts can see how old they are and skip when recent (< 3 h) or when
+      # the market is closed and the stored data is already final.
+      - name: Restore previously fetched market data
+        uses: actions/cache@v4
+        with:
+          path: |
+            public/data/prices.json
+            public/data/indices.json
+          key: market-data-${{ github.run_id }}
+          restore-keys: market-data-
       - name: Fetch news snapshot (a failed feed is skipped, not fatal)
         run: npm run fetch-news
         continue-on-error: true

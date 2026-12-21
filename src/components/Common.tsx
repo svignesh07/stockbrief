@@ -1,9 +1,11 @@
 import type { ReactNode } from 'react';
 import type { Company, TimeWindow } from '../types';
+import type { HoldingValue } from '../services/prices';
+import { formatSignedInr, formatSignedPct } from '../services/networth';
 import { calcPosition } from '../services/portfolio';
 import { formatInr, formatNumber } from '../utils/format';
 import { navigate } from '../hooks/useRoute';
-import { ChevronRight } from './icons';
+import { ChevronRight, Newspaper } from './icons';
 import { CompanyLogo } from './CompanyLogo';
 
 export function WindowTabs({ value, onChange, options = ['24h', '7d', '30d', 'all'] }: { value: TimeWindow; onChange: (w: TimeWindow) => void; options?: TimeWindow[] }) {
@@ -50,43 +52,71 @@ export function Figure({ value, label, dot }: { value: number | string; label: s
   );
 }
 
-/** One company row used on the dashboard and portfolio page. */
-export function CompanyRow({ company, newsCount, criticalCount }: { company: Company; newsCount?: number; criticalCount?: number }) {
+/**
+ * One company row used on the dashboard, Discover and Portfolio.
+ * The prominent figure is MONEY (what you invested). News is a labelled,
+ * secondary line, so a count of stories is never mistaken for shares held.
+ */
+export function CompanyRow({ company, newsCount, criticalCount, value }: { company: Company; newsCount?: number; criticalCount?: number; value?: HoldingValue }) {
   const p = calcPosition(company.transactions);
   const owned = company.status === 'OWNED';
   const sample = company.transactions.some((t) => t.isSample);
+  const hasPosition = owned && p.quantity > 0;
   return (
     <button
       type="button"
       onClick={() => navigate(`/company/${company.id}`)}
-      className="card flex w-full items-center gap-3 text-left transition-colors hover:border-navy-300"
+      className="card grid w-full grid-cols-[auto_1fr_auto] items-center gap-x-3 gap-y-2 text-left transition-colors hover:border-navy-300 sm:grid-cols-[auto_1fr_auto_auto]"
       data-testid={`company-row-${company.id}`}
     >
       <CompanyLogo company={company} size={40} />
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
           <span className="font-display text-base font-semibold">{company.name}</span>
           <span className="text-xs text-slate-500 dark:text-slate-400">
             {company.exchange}: {company.symbol}
           </span>
-          <span className={`chip ${owned ? 'bg-navy-700 text-white dark:bg-navy-500' : 'bg-black/5 text-slate-600 dark:bg-white/10 dark:text-slate-300'}`}>
-            {owned ? 'Owned' : 'Watching'}
-          </span>
+          {!owned && <span className="chip bg-black/5 text-slate-600 dark:bg-white/10 dark:text-slate-300">Watching</span>}
         </div>
-        {owned && p.quantity > 0 && (
+        {hasPosition && (
           <div className="muted mt-1">
-            {formatNumber(p.quantity)} shares &middot; avg {formatInr(p.averagePrice)} &middot; invested {formatInr(p.invested)}
-            {sample && <span className="chip ml-2 border border-dashed border-purple-500 text-purple-800 dark:text-purple-200">Sample</span>}
+            <div>
+              {formatNumber(p.quantity)} {p.quantity === 1 ? 'share' : 'shares'} &middot; avg {formatInr(p.averagePrice)}
+              {sample && <span className="chip ml-2 border border-dashed border-purple-500 text-purple-800 dark:text-purple-200">Sample</span>}
+            </div>
+            {value?.price != null && <div>Invested {formatInr(p.invested)}</div>}
+          </div>
+        )}
+        {newsCount !== undefined && (
+          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500 dark:text-slate-400" data-testid={`company-news-${company.id}`}>
+            <Newspaper size={13} className="shrink-0" />
+            <span>{newsCount === 0 ? 'No news yet' : `${newsCount} news ${newsCount === 1 ? 'story' : 'stories'}`}</span>
+            {criticalCount ? <span className="chip bg-red-50 text-loss dark:bg-red-950/50 dark:text-red-300">{criticalCount} high priority</span> : null}
           </div>
         )}
       </div>
-      {newsCount !== undefined && (
-        <div className="shrink-0 text-right text-xs text-slate-500 dark:text-slate-400">
-          <div className="text-base font-semibold text-slate-900 dark:text-slate-100">{newsCount}</div>
-          {criticalCount ? <div className="font-medium text-loss dark:text-red-300">{criticalCount} high priority</div> : <div>stories</div>}
+      <ChevronRight size={18} className="shrink-0 text-slate-400 sm:order-last" />
+      {hasPosition && (
+        // Phones: money on its own line under the details. Wider screens: a right-aligned column.
+        <div className="col-span-2 col-start-2 flex flex-wrap items-baseline gap-x-3 gap-y-0.5 sm:col-span-1 sm:col-start-auto sm:block sm:text-right">
+          {value && value.price !== null ? (
+            <>
+              <div className="text-lg font-semibold tabular-nums text-slate-900 sm:text-base dark:text-slate-100" data-testid={`value-${company.id}`}>
+                {formatInr(value.value)}
+              </div>
+              <div className={`text-xs font-medium tabular-nums ${value.gain >= 0 ? 'text-gain dark:text-green-400' : 'text-loss dark:text-red-300'}`}>
+                {value.gain >= 0 ? '\u25B2' : '\u25BC'} {formatSignedInr(value.gain)}
+                {value.gainPct !== null && <> ({formatSignedPct(value.gainPct)})</>}
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="text-lg font-semibold tabular-nums text-slate-900 sm:text-base dark:text-slate-100">{formatInr(p.invested)}</div>
+              <div className="text-xs text-slate-500 dark:text-slate-400">{value ? 'invested, no price' : 'invested'}</div>
+            </>
+          )}
         </div>
       )}
-      <ChevronRight size={18} className="shrink-0 text-slate-400" />
     </button>
   );
 }

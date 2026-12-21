@@ -5,6 +5,7 @@ import { normalizeDomain, splitList } from './portfolio';
 export const STORAGE_KEY = 'stockbrief:state:v1';
 export const CORRUPT_BACKUP_KEY = 'stockbrief:state:corrupt-backup';
 export const NEWS_CACHE_KEY = 'stockbrief:news-cache:v1';
+export const PRICES_CACHE_KEY = 'stockbrief:prices:v1';
 export const EXPORT_APP_NAME = 'StockBrief';
 
 export interface KeyValueStorage {
@@ -253,7 +254,7 @@ export function saveState(storage: KeyValueStorage | null, state: AppState): boo
 
 export function resetStorage(storage: KeyValueStorage | null): void {
   if (!storage) return;
-  for (const k of [STORAGE_KEY, CORRUPT_BACKUP_KEY, NEWS_CACHE_KEY]) {
+  for (const k of [STORAGE_KEY, CORRUPT_BACKUP_KEY, NEWS_CACHE_KEY, PRICES_CACHE_KEY]) {
     try {
       storage.removeItem(k);
     } catch {
@@ -282,6 +283,25 @@ export function parseImport(text: string): { ok: true; state: AppState } | { ok:
   const state = sanitizeState(parsed.state);
   if (!state) return { ok: false, error: 'The export has no valid company list.' };
   return { ok: true, state };
+}
+
+const shortCompanyName = (n: string) => n.replace(/\s+(limited|ltd\.?)$/i, '').trim();
+
+/** A company picked from a listing (e.g. NIFTY 500) rather than typed in. */
+export function companyFromListing(symbol: string, name: string, status: HoldingStatus): Omit<Company, 'id'> {
+  const short = shortCompanyName(name);
+  return {
+    name: short,
+    symbol: symbol.toUpperCase(),
+    exchange: 'NSE',
+    status,
+    aliases: [...new Set([short, name])],
+    industryKeywords: [],
+    thesis: '',
+    horizon: '',
+    notes: '',
+    transactions: [],
+  };
 }
 
 export function companyFromForm(f: {

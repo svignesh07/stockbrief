@@ -10,11 +10,13 @@
     "preview": "vite preview",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.node.json --noEmit",
     "test": "node --import tsx --test tests/*.test.ts",
-    "fetch-news": "node --use-system-ca --import tsx scripts/fetch-news.ts && node --use-system-ca --import tsx scripts/fetch-indices.ts"
+    "fetch-news": "node --use-system-ca --import tsx scripts/fetch-news.ts && node --use-system-ca --import tsx scripts/fetch-indices.ts && node --use-system-ca --import tsx scripts/fetch-prices.ts",
+    "fetch-prices": "node --use-system-ca --import tsx scripts/fetch-prices.ts"
   },
   "dependencies": {
     "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "react-dom": "^19.0.0",
+    "recharts": "^3.11.3"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.0.0",

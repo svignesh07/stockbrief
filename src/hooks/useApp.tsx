@@ -1,7 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { AppState, NewsCache, NewsEvent } from '../types';
-import { loadState, NEWS_CACHE_KEY, reducer, resetStorage, saveState } from '../services/store';
+import { parsePricesFile } from '../services/prices';
+import type { PricesFile } from '../services/prices';
+import { loadState, NEWS_CACHE_KEY, PRICES_CACHE_KEY, reducer, resetStorage, saveState } from '../services/store';
 import type { Action, KeyValueStorage } from '../services/store';
 import { collectNews, dataFreshness, EMPTY_CACHE } from '../news/collector';
 import { processNews } from '../news/pipeline';
@@ -39,6 +41,15 @@ function loadCache(storage: KeyValueStorage | null): NewsCache {
   }
 }
 
+function loadPrices(storage: KeyValueStorage | null): PricesFile | null {
+  try {
+    const raw = storage?.getItem(PRICES_CACHE_KEY);
+    return raw ? parsePricesFile(JSON.parse(raw)) : null;
+  } catch {
+    return null;
+  }
+}
+
 export interface AppContextValue {
   state: AppState;
   dispatch: (a: Action) => void;
@@ -49,6 +60,8 @@ export interface AppContextValue {
   events: NewsEvent[];
   pipeline: PipelineResult['stats'];
   cache: NewsCache;
+  /** Delayed prices from the scheduled snapshot (null until loaded / when unavailable). */
+  prices: PricesFile | null;
   loading: boolean;
   freshness: 'none' | 'fresh' | 'stale';
   refresh: (manual?: boolean) => Promise<void>;
@@ -72,6 +85,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const storage = useMemo(getStorage, []);
   const [state, dispatchRaw] = useReducer(reducer, storage, (s: KeyValueStorage | null) => loadState(s));
   const [cache, setCache] = useState<NewsCache>(() => loadCache(storage));
+  const [prices, setPrices] = useState<PricesFile | null>(() => loadPrices(storage));
   const [loading, setLoading] = useState(false);
   const [persistOk, setPersistOk] = useState(storage !== null);
   const [online, setOnline] = useState(typeof navigator === 'undefined' ? true : navigator.onLine);
@@ -116,9 +130,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const cacheRef = useRef(cache);
   cacheRef.current = cache;
   const busy = useRef(false);
+  // A refresh requested while another one runs is not dropped: it re-runs once
+  // with the latest watchlist (otherwise changing the list mid-refresh did nothing).
+  const queued = useRef<'auto' | 'manual' | null>(null);
 
   const refresh = useCallback(async (manual = false) => {
-    if (busy.current) return;
+    if (busy.current) {
+      queued.current = manual || queued.current === 'manual' ? 'manual' : 'auto';
+      return;
+    }
     busy.current = true;
     setLoading(true);
     try {
@@ -132,12 +152,32 @@ export function AppProvider({ children }: { children: ReactNode }) {
           /* dev helper unavailable; fall through to whatever snapshot exists */
         }
       }
+      // Prices come from a static file on this site (built by the scheduled workflow).
+      // The browser never calls Yahoo. In dev, the dev server may rebuild it - it skips unless the file is old.
+      const pricesRequest = (async () => {
+        try {
+          if (import.meta.env.DEV) await fetch(`${import.meta.env.BASE_URL}__refresh-prices`).catch(() => undefined);
+          const res = await fetch(`${import.meta.env.BASE_URL}data/prices.json?t=${Math.floor(Date.now() / 60000)}`, { cache: 'no-store' });
+          if (!res.ok) return;
+          const parsed = parsePricesFile(await res.json());
+          if (!parsed) return;
+          setPrices(parsed);
+          try {
+            storage?.setItem(PRICES_CACHE_KEY, JSON.stringify(parsed));
+          } catch {
+            /* cache is optional */
+          }
+        } catch {
+          /* prices are optional: keep whatever is cached */
+        }
+      })();
       const { cache: next } = await collectNews(cacheRef.current, {
         fetchFn: (url, init) => fetch(url, { signal: init?.signal, cache: 'no-store' }),
         companies: stateRef.current.companies,
         prefs: stateRef.current.prefs,
         baseUrl: import.meta.env.BASE_URL,
       });
+      await pricesRequest;
       setCache(next);
       try {
         storage?.setItem(NEWS_CACHE_KEY, JSON.stringify(next));
@@ -148,8 +188,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
     } finally {
       busy.current = false;
       setLoading(false);
+      const next = queued.current;
+      queued.current = null;
+      if (next) void refreshRef.current(next === 'manual');
     }
   }, [storage]);
+  const refreshRef = useRef(refresh);
+  refreshRef.current = refresh;
 
   // Refresh once at start-up and whenever the connection comes back.
   useEffect(() => {
@@ -220,6 +265,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     resetStorage(storage);
     dispatchRaw({ type: 'data/reset' });
     setCache(EMPTY_CACHE);
+    setPrices(null);
   }, [storage]);
 
   const value: AppContextValue = {
@@ -231,6 +277,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     events: processed.events,
     pipeline: processed.stats,
     cache,
+    prices,
     loading,
     freshness: dataFreshness(cache, now),
     refresh,

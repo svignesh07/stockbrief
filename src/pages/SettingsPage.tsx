@@ -2,9 +2,9 @@ import { useRef, useState } from 'react';
 import type { SourceStatus } from '../types';
 import { useApp } from '../hooks/useApp';
 import { ConfirmModal } from '../components/Modal';
-import { Download, Info, Moon, ShieldCheck, Sun, Upload } from '../components/icons';
+import { Download, Info, ShieldCheck, Upload } from '../components/icons';
 import { exportJson, parseImport } from '../services/store';
-import { SOURCES } from '../news/sources';
+import { SNAPSHOT_REFRESH_HOURS, SOURCES } from '../news/sources';
 import { isSourceEnabled } from '../news/collector';
 import { formatDateTime } from '../utils/format';
 import type { AppState } from '../types';
@@ -62,16 +62,8 @@ export function SettingsPage() {
 
       <section className="card" aria-label="Appearance">
         <h2 className="mb-2 font-semibold">Appearance</h2>
-        <div className="flex flex-wrap gap-2">
-          {(['system', 'light', 'dark'] as const).map((t) => (
-            <button key={t} type="button" aria-pressed={state.prefs.theme === t} className={`btn btn-sm ${state.prefs.theme === t ? 'btn-primary' : 'btn-ghost'}`} onClick={() => dispatch({ type: 'prefs/set', patch: { theme: t } })}>
-              {t === 'light' ? <Sun size={14} /> : t === 'dark' ? <Moon size={14} /> : null}
-              {t[0]?.toUpperCase()}
-              {t.slice(1)}
-            </button>
-          ))}
-        </div>
-        <label className="mt-4 flex items-start gap-2 text-sm">
+        <p className="muted mb-3">Light and dark mode are in the menu (top left).</p>
+        <label className="flex items-start gap-2 text-sm">
           <input type="checkbox" className="mt-1" checked={state.prefs.showLogos} onChange={(e) => dispatch({ type: 'prefs/set', patch: { showLogos: e.target.checked } })} data-testid="logos-toggle" />
           <span>
             <strong>Show company logos</strong> - your browser asks each company&apos;s own website for its icon and, if that fails, Google&apos;s favicon service (which sees only the company domain). Nothing about your portfolio is sent. Turn off to show initials only.
@@ -119,6 +111,7 @@ export function SettingsPage() {
         <p className="muted mt-1">
           Last attempt: {formatDateTime(cache.lastAttemptAt)} &middot; last success: {formatDateTime(cache.lastSuccessAt)} &middot; snapshot generated: {formatDateTime(cache.dataAsOf)}
         </p>
+        <p className="muted mt-1">The news snapshot is rebuilt automatically every {SNAPSHOT_REFRESH_HOURS} hours; re-checking only loads the latest copy.</p>
         <ul className="mt-3 space-y-3">
           {SOURCES.map((s) => {
             const st = statusOf(s.id);

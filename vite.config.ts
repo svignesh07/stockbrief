@@ -5,6 +5,7 @@ import type { Company } from './src/types';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { buildIndices } from './scripts/fetch-indices';
+import { buildPrices } from './scripts/fetch-prices';
 import { buildSnapshot, SNAPSHOT_FILE } from './scripts/fetch-news';
 
 /**
@@ -31,12 +32,16 @@ function devNews(): Plugin {
   }
 
   async function run(force: boolean, companies: Company[] = []): Promise<unknown> {
-    if (running) return running;
+    // A build already in flight may have been started for a different watchlist
+    // (e.g. the start-up warm-up). Wait for it, then build again for THIS list
+    // instead of handing back a snapshot that does not contain these companies.
+    while (running) await running.catch(() => undefined);
     if (!force && (await ageMs(companies.map((c) => c.symbol))) < MAX_AGE_MS) return { ok: true, skipped: 'snapshot is recent' };
-    running = buildSnapshot({ log: true, companies }).finally(() => {
-      running = null;
+    const job = buildSnapshot({ log: true, companies }).finally(() => {
+      if (running === job) running = null;
     });
-    return running;
+    running = job;
+    return job;
   }
 
   return {
@@ -44,6 +49,7 @@ function devNews(): Plugin {
     apply: 'serve',
     configureServer(server) {
       void run(false); // warm up in the background
+      void buildPrices({ log: false }).catch(() => undefined); // no-op unless the stored prices are old
       let lastIdx = 0;
       server.middlewares.use('/__refresh-indices', (_req, res) => {
         const go = Date.now() - lastIdx > 60_000 ? ((lastIdx = Date.now()), buildIndices()) : Promise.resolve({ ok: true });
@@ -51,6 +57,16 @@ function devNews(): Plugin {
           res.setHeader('content-type', 'application/json');
           res.end(JSON.stringify(r));
         });
+      });
+      // Prices: the script itself skips unless the stored file is > 3 h old (or stale for the last close),
+      // so pressing Refresh repeatedly does not call Yahoo repeatedly.
+      server.middlewares.use('/__refresh-prices', (_req, res) => {
+        buildPrices({ log: false })
+          .catch(() => ({ ok: false }))
+          .then((r) => {
+            res.setHeader('content-type', 'application/json');
+            res.end(JSON.stringify(r));
+          });
       });
       server.middlewares.use('/__refresh-news', (req, res) => {
         const force = (req.url ?? '').includes('force=1');

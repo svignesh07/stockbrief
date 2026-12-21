@@ -185,3 +185,13 @@ test('leftover sample purchases from older versions are dropped on load', () => 
   assert.equal(b!.transactions.length, 1);
   assert.equal(c!.status, 'OWNED'); // owned with no purchases at all: the user's choice, left alone
 });
+
+test('companyFromListing builds a company with the requested status and no purchases', async () => {
+  const { companyFromListing } = await import('../src/services/store');
+  const c = companyFromListing('mahabank', 'Bank of Maharashtra Ltd.', 'OWNED');
+  assert.equal(c.symbol, 'MAHABANK');
+  assert.equal(c.name, 'Bank of Maharashtra');
+  assert.equal(c.status, 'OWNED');
+  assert.deepEqual(c.aliases, ['Bank of Maharashtra', 'Bank of Maharashtra Ltd.']);
+  assert.equal(c.transactions.length, 0);
+});

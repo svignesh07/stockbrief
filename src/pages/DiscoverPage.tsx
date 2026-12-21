@@ -5,6 +5,8 @@ import { CompanyLogo, Monogram } from '../components/CompanyLogo';
 import { Check, Plus, Search, X } from '../components/icons';
 import { NIFTY500, type IndexEntry } from '../data/nifty500';
 import type { Company } from '../types';
+import { CompanyFormModal } from '../components/Forms';
+import { companyFromListing } from '../services/store';
 
 const shortName = (n: string) => n.replace(/\s+(limited|ltd\.?)$/i, '').trim();
 const industryBySymbol = new Map(NIFTY500.map(([sym, , ind]) => [sym.toUpperCase(), ind]));
@@ -14,23 +16,7 @@ const INDEX = NIFTY500.map((entry) => ({ entry, hay: `${entry[0]} ${entry[1]}`.t
 const INDUSTRIES = [...new Set(NIFTY500.map((e) => e[2]))].sort();
 const PAGE_SIZE = 100;
 
-type Tab = 'following' | 'browse';
-
-function toCompany(sym: string, name: string): Omit<Company, 'id'> {
-  const short = shortName(name);
-  return {
-    name: short,
-    symbol: sym.toUpperCase(),
-    exchange: 'NSE',
-    status: 'WATCHLIST',
-    aliases: [...new Set([short, name])],
-    industryKeywords: [],
-    thesis: '',
-    horizon: '',
-    notes: '',
-    transactions: [],
-  };
-}
+type Tab = 'watchlist' | 'browse';
 
 interface BrowseRowProps {
   entry: IndexEntry;
@@ -53,24 +39,25 @@ const BrowseRow = memo(function BrowseRow({ entry: [sym, name, ind], existing, o
         </div>
       </div>
       {owned ? (
-        <span className="muted text-xs">Owned</span>
+        <span className="muted text-xs">In portfolio</span>
       ) : existing ? (
-        <button type="button" className="btn btn-ghost" onClick={() => onUnfollow(existing)} aria-label={`Unfollow ${name}`}>
-          <Check size={16} /> Following
+        <button type="button" className="btn btn-ghost" onClick={() => onUnfollow(existing)} aria-label={`Remove ${name} from watchlist`}>
+          <Check size={16} /> On watchlist
         </button>
       ) : (
-        <button type="button" className="btn btn-primary" onClick={() => onFollow(sym, name)} aria-label={`Follow ${name}`}>
-          <Plus size={16} /> Follow
+        <button type="button" className="btn btn-primary" onClick={() => onFollow(sym, name)} aria-label={`Add ${name} to watchlist`}>
+          <Plus size={16} /> Watch
         </button>
       )}
     </li>
   );
 });
 
-/** Your followed companies first (with easy unfollow + undo); NIFTY 500 browser second. */
+/** Your watchlist first (with easy remove + undo); NIFTY 500 browser second. Owned companies live on the Portfolio page. */
 export function DiscoverPage() {
   const { state, dispatch } = useApp();
-  const [tab, setTab] = useState<Tab>(() => (state.companies.length > 0 ? 'following' : 'browse'));
+  const [tab, setTab] = useState<Tab>(() => (state.companies.some((c) => c.status === 'WATCHLIST') ? 'watchlist' : 'browse'));
+  const [addingCustom, setAddingCustom] = useState(false);
   const [q, setQ] = useState('');
   const [industry, setIndustry] = useState('');
   const [undo, setUndo] = useState<Company | null>(null);
@@ -81,12 +68,10 @@ export function DiscoverPage() {
   const needle = useDeferredValue(q.trim().toLowerCase());
   const filtering = needle !== '' || industry !== '';
 
+  const watchlistAll = useMemo(() => state.companies.filter((c) => c.status === 'WATCHLIST'), [state.companies]);
   const followed = useMemo(
-    () =>
-      state.companies
-        .filter((c) => !needle || `${c.symbol} ${c.name}`.toLowerCase().includes(needle))
-        .sort((a, b) => Number(b.status === 'OWNED') - Number(a.status === 'OWNED') || a.name.localeCompare(b.name)),
-    [state.companies, needle]
+    () => watchlistAll.filter((c) => !needle || `${c.symbol} ${c.name}`.toLowerCase().includes(needle)).sort((a, b) => a.name.localeCompare(b.name)),
+    [watchlistAll, needle]
   );
 
   const browse = useMemo(
@@ -103,7 +88,7 @@ export function DiscoverPage() {
     return () => window.clearTimeout(t);
   }, [undo]);
 
-  const follow = useCallback((sym: string, name: string) => dispatch({ type: 'company/add', company: toCompany(sym, name) }), [dispatch]);
+  const follow = useCallback((sym: string, name: string) => dispatch({ type: 'company/add', company: companyFromListing(sym, name, 'WATCHLIST') }), [dispatch]);
 
   const unfollow = useCallback(
     (c: Company) => {
@@ -136,11 +121,11 @@ export function DiscoverPage() {
     <div className="space-y-4 pb-16">
       <header>
         <h1 className="text-2xl font-bold">Discover</h1>
-        <p className="muted mt-1">Follow a company to add it to your watchlist and get its news.</p>
+        <p className="muted mt-1">Build your watchlist: companies you want news about but have not bought. Holdings are on the Portfolio page.</p>
       </header>
 
       <div role="tablist" aria-label="Companies" className="flex rounded-lg border border-rule bg-paper p-0.5 dark:border-line-dark dark:bg-card-dark">
-        {tabBtn('following', `Following (${state.companies.length})`)}
+        {tabBtn('watchlist', `Watchlist (${watchlistAll.length})`)}
         {tabBtn('browse', 'Browse NIFTY 500')}
       </div>
 
@@ -152,7 +137,7 @@ export function DiscoverPage() {
             className="input pl-9"
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder={tab === 'following' ? 'Search companies you follow' : 'Search by name or symbol'}
+            placeholder={tab === 'watchlist' ? 'Search your watchlist' : 'Search by name or symbol'}
             data-testid="discover-search"
           />
         </label>
@@ -171,10 +156,9 @@ export function DiscoverPage() {
         )}
       </div>
 
-      {tab === 'following' ? (
+      {tab === 'watchlist' ? (
         <ul className="divide-y divide-rule rounded-xl border border-rule dark:divide-line-dark dark:border-line-dark" data-testid="following-list">
           {followed.map((c) => {
-            const owned = c.status === 'OWNED';
             const ind = industryBySymbol.get(c.symbol.toUpperCase());
             return (
               <li key={c.id} className="flex items-center gap-3 px-3 py-2.5">
@@ -186,25 +170,19 @@ export function DiscoverPage() {
                     {ind ? ` · ${ind}` : ''}
                   </div>
                 </button>
-                {owned ? (
-                  <span className="chip" title="Owned companies are managed from their company page">
-                    Owned
-                  </span>
-                ) : (
-                  <button type="button" className="btn btn-ghost" onClick={() => unfollow(c)} aria-label={`Unfollow ${c.name}`}>
-                    <X size={16} /> Unfollow
-                  </button>
-                )}
+                <button type="button" className="btn btn-ghost" onClick={() => unfollow(c)} aria-label={`Remove ${c.name} from watchlist`}>
+                  <X size={16} /> Remove
+                </button>
               </li>
             );
           })}
           {!followed.length && (
             <li className="p-6 text-center text-sm">
-              {state.companies.length ? (
-                <span className="muted">No followed company matches &ldquo;{q}&rdquo;.</span>
+              {watchlistAll.length ? (
+                <span className="muted">No watchlist company matches &ldquo;{q}&rdquo;.</span>
               ) : (
                 <>
-                  <p className="muted">You are not following any company yet.</p>
+                  <p className="muted">Your watchlist is empty.</p>
                   <button type="button" className="btn btn-primary mt-3" onClick={() => setTab('browse')}>
                     Browse NIFTY 500
                   </button>
@@ -234,9 +212,20 @@ export function DiscoverPage() {
         </>
       )}
 
+      <p className="muted text-center text-sm">
+        Can&apos;t find a company?{' '}
+        <button type="button" className="link" onClick={() => setAddingCustom(true)}>
+          Add a company that isn&apos;t listed
+        </button>
+      </p>
+
+      {addingCustom && (
+        <CompanyFormModal existing={state.companies} onSave={(c) => dispatch({ type: 'company/add', company: c })} onClose={() => setAddingCustom(false)} />
+      )}
+
       {undo && (
         <div role="status" className="fixed inset-x-4 bottom-20 z-30 mx-auto flex max-w-md items-center justify-between gap-3 rounded-lg bg-slate-900 px-4 py-3 text-sm text-white shadow-lg sm:bottom-6">
-          <span>Unfollowed {undo.name}.</span>
+          <span>Removed {undo.name} from your watchlist.</span>
           <button type="button" className="font-semibold underline" onClick={restore}>
             Undo
           </button>

@@ -4,13 +4,15 @@ import { useApp } from '../hooks/useApp';
 import { navigate } from '../hooks/useRoute';
 import { EventCard } from '../components/EventCard';
 import { EmptyState, WindowTabs } from '../components/Common';
-import { CompanyFormModal, TransactionFormModal } from '../components/Forms';
+import { TransactionFormModal } from '../components/Forms';
 import { ConfirmModal } from '../components/Modal';
 import { CompanyLogo } from '../components/CompanyLogo';
 import { ArrowLeft, Bookmark, ExternalLink, Pencil, Plus, Trash2 } from '../components/icons';
 import { calcPosition } from '../services/portfolio';
+import { formatSignedInr, formatSignedPct } from '../services/networth';
+import { valuePortfolio } from '../services/prices';
 import { filterEvents, DEFAULT_FILTERS } from '../news/filters';
-import { formatInr, formatNumber, timeAgo } from '../utils/format';
+import { formatDateTime, formatInr, formatNumber, timeAgo } from '../utils/format';
 
 type View = 'all' | 'important' | 'positive' | 'negative' | 'official' | 'industry' | 'saved';
 const VIEWS: Array<[View, string]> = [
@@ -24,11 +26,10 @@ const VIEWS: Array<[View, string]> = [
 ];
 
 export function CompanyPage({ id }: { id: string }) {
-  const { state, dispatch, events, isSaved, isRead, now } = useApp();
+  const { state, dispatch, events, isSaved, isRead, now, prices } = useApp();
   const company = state.companies.find((c) => c.id === id);
   const [window_, setWindow] = useState<TimeWindow>('30d');
   const [view, setView] = useState<View>('all');
-  const [editing, setEditing] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [txModal, setTxModal] = useState<{ id?: string } | null>(null);
 
@@ -45,8 +46,8 @@ export function CompanyPage({ id }: { id: string }) {
       <EmptyState
         title="Company not found"
         actions={
-          <button type="button" className="btn btn-primary" onClick={() => navigate('/portfolio')}>
-            Back to portfolio
+          <button type="button" className="btn btn-primary" onClick={() => navigate('/discover')}>
+            Back to Discover
           </button>
         }
       >
@@ -74,14 +75,15 @@ export function CompanyPage({ id }: { id: string }) {
   );
 
   const pos = calcPosition(company.transactions);
+  const valueNow = valuePortfolio([company], prices).holdings.get(company.symbol.toUpperCase());
   const owned = company.status === 'OWNED';
   const patch = (p: Partial<typeof company>) => dispatch({ type: 'company/update', id: company.id, patch: p });
   const txToEdit = txModal?.id ? company.transactions.find((t) => t.id === txModal.id) : undefined;
 
   return (
     <div className="space-y-4">
-      <button type="button" className="btn btn-ghost btn-sm" onClick={() => navigate('/portfolio')}>
-        <ArrowLeft size={14} /> Portfolio
+      <button type="button" className="btn btn-ghost btn-sm" onClick={() => navigate(owned ? '/portfolio' : '/discover')}>
+        <ArrowLeft size={14} /> {owned ? 'Portfolio' : 'Watchlist'}
       </button>
 
       <header className="card">
@@ -102,10 +104,7 @@ export function CompanyPage({ id }: { id: string }) {
           </div>
           <div className="flex flex-wrap gap-2">
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => dispatch({ type: 'company/setStatus', id: company.id, status: owned ? 'WATCHLIST' : 'OWNED' })}>
-              {owned ? 'Move to watchlist' : 'Mark as owned'}
-            </button>
-            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditing(true)}>
-              <Pencil size={14} /> Edit
+              {owned ? 'Move to watchlist' : 'Add to portfolio'}
             </button>
             <button type="button" className="btn btn-danger btn-sm" onClick={() => setRemoving(true)}>
               <Trash2 size={14} /> Remove
@@ -150,6 +149,18 @@ export function CompanyPage({ id }: { id: string }) {
               <div className="text-xs text-slate-500">Invested</div>
             </div>
           </div>
+          {valueNow && valueNow.price !== null ? (
+            <p className="mt-3 text-sm" data-testid="pos-value">
+              At <strong>{formatInr(valueNow.price)}</strong> a share your holding is worth <strong>{formatInr(valueNow.value)}</strong>{' '}
+              <span className={`font-medium ${valueNow.gain >= 0 ? 'text-gain dark:text-green-400' : 'text-loss dark:text-red-300'}`}>
+                ({valueNow.gain >= 0 ? '\u25B2' : '\u25BC'} {formatSignedInr(valueNow.gain)}
+                {valueNow.gainPct !== null && <>, {formatSignedPct(valueNow.gainPct)}</>})
+              </span>
+              <span className="muted"> &middot; prices as of {formatDateTime(prices?.marketTime ?? prices?.generatedAt)}</span>
+            </p>
+          ) : (
+            pos.quantity > 0 && <p className="muted mt-3 text-sm">No current price is available for this company, so it is counted at what you paid.</p>
+          )}
           {company.transactions.length > 0 && (
             <ul className="mt-3 divide-y divide-slate-200 text-sm dark:divide-line-dark">
               {company.transactions.map((t) => (
@@ -172,7 +183,7 @@ export function CompanyPage({ id }: { id: string }) {
             </ul>
           )}
           <p className="muted mt-2">
-            This is purchase data you entered, using a weighted average across all purchases. It is <strong>not</strong> a live market value or profit/loss - StockBrief shows no prices because none come from a verified, permitted source.
+            Shares, average price and invested amount come from the purchases you entered (weighted average). The current value above uses a delayed price from a scheduled snapshot: it is not live and not for trading.
             {company.transactions.some((t) => t.isSample) && ' The SAMPLE purchase shipped with the app is editable and is not a brokerage position.'}
           </p>
         </section>
@@ -223,7 +234,9 @@ export function CompanyPage({ id }: { id: string }) {
 
         {lists[view].length === 0 && !(view === 'saved' && orphanSaved.length) ? (
           <EmptyState title="Nothing here for this period">
-            {events.length === 0 ? 'No news has been collected yet. Use Refresh on the Home screen.' : 'Try a longer time window or a different view.'}
+            {events.length === 0
+              ? 'No news has been collected yet. Use Refresh news on the Home screen.'
+              : 'No story about this company in the collected news. Try a longer time window or a different view. On the hosted site, company-specific searches only cover the companies in the scheduled snapshot; other companies appear when a market feed mentions them.'}
           </EmptyState>
         ) : (
           <div className="space-y-3">
@@ -261,14 +274,6 @@ export function CompanyPage({ id }: { id: string }) {
         )}
       </section>
 
-      {editing && (
-        <CompanyFormModal
-          existing={state.companies}
-          editing={company}
-          onSave={(c, editId) => editId && dispatch({ type: 'company/update', id: editId, patch: c })}
-          onClose={() => setEditing(false)}
-        />
-      )}
       {txModal && (
         <TransactionFormModal
           initial={txToEdit ? { date: txToEdit.date, quantity: txToEdit.quantity, price: txToEdit.price } : undefined}
@@ -287,7 +292,7 @@ export function CompanyPage({ id }: { id: string }) {
           confirmLabel="Remove company"
           onConfirm={() => {
             dispatch({ type: 'company/remove', id: company.id });
-            navigate('/portfolio');
+            navigate(owned ? '/portfolio' : '/discover');
           }}
           onClose={() => setRemoving(false)}
         />
