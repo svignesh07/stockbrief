@@ -50,11 +50,18 @@ jobs:
           path: |
             public/data/prices.json
             public/data/indices.json
-            public/data/actions.json
             public/data/news
             public/data/news-feed.json
           key: market-data-${{ github.run_id }}
           restore-keys: market-data-
+      # The splits file has its own cache: adding a path to the cache above would change that cache's
+      # identity and silently discard the company-news state it carries (shards, cool-downs).
+      - name: Restore splits and bonuses
+        uses: actions/cache/restore@v4
+        with:
+          path: public/data/actions.json
+          key: actions-data-${{ github.run_id }}
+          restore-keys: actions-data-
       - name: Fetch news snapshot (a failed feed is skipped, not fatal)
         run: npm run fetch-news
         continue-on-error: true
@@ -79,10 +86,15 @@ jobs:
           path: |
             public/data/prices.json
             public/data/indices.json
-            public/data/actions.json
             public/data/news
             public/data/news-feed.json
           key: market-data-${{ github.run_id }}
+      - name: Save splits and bonuses
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: public/data/actions.json
+          key: actions-data-${{ github.run_id }}
       - run: npm run typecheck
       - run: npm test
       - run: npm run build

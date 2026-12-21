@@ -29,6 +29,7 @@ Two providers, Google News (budget 20/run) and Bing News (120/run as committed; 
 
 ## Other data
 - Prices: Yahoo `spark`, batched, skipped when fresh (`fetch-prices.ts`). Splits/bonuses: Yahoo `chart` with `events=splits`, one request per company, at most once a day (`fetch-actions.ts`); a bonus appears as a split. Home flags them for 90 days and the company page says what to fix in purchases; nothing is adjusted automatically.
+- **Cache gotcha:** the workflow's main cache (prices, indices, news shards, news-feed) carries the company-news state. Changing its path list changes the cache identity and discards that state (this happened once and cost 200 company files and the engine cool-downs), so new data files get their own cache (see the `actions-data-` steps in `deploy.yml`).
 - **Not available:** NSE (requests time out from GitHub runners), BSE (HTTP 403 Access Denied) and Yahoo's earnings calendar (needs a crumb) were all tried, so there is no results/board-meeting calendar. Do not retry them or spoof a browser to get in. GDELT (heavy 429s, empty results) and Yandex (403, paid API) were also rejected.
 - Wikidata gives a website for only ~24% of NIFTY 500; company logos stay as the app's own favicon lookup (no logo images in the repo, by decision).
 
