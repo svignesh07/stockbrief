@@ -2,8 +2,10 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useReducer,
 import type { ReactNode } from 'react';
 import type { AppState, NewsCache, NewsEvent } from '../types';
 import { parsePricesFile } from '../services/prices';
+import { parseActionsFile } from '../services/actions';
+import type { ActionsFile } from '../services/actions';
 import type { PricesFile } from '../services/prices';
-import { loadState, NEWS_CACHE_KEY, PRICES_CACHE_KEY, reducer, resetStorage, saveState } from '../services/store';
+import { ACTIONS_CACHE_KEY, loadState, NEWS_CACHE_KEY, PRICES_CACHE_KEY, reducer, resetStorage, saveState } from '../services/store';
 import type { Action, KeyValueStorage } from '../services/store';
 import { collectNews, dataFreshness, EMPTY_CACHE } from '../news/collector';
 import { processNews } from '../news/pipeline';
@@ -52,6 +54,15 @@ function loadPrices(storage: KeyValueStorage | null): PricesFile | null {
   }
 }
 
+function loadActions(storage: KeyValueStorage | null): ActionsFile | null {
+  try {
+    const raw = storage?.getItem(ACTIONS_CACHE_KEY);
+    return raw ? parseActionsFile(JSON.parse(raw)) : null;
+  } catch {
+    return null;
+  }
+}
+
 export interface AppContextValue {
   state: AppState;
   dispatch: (a: Action) => void;
@@ -64,6 +75,8 @@ export interface AppContextValue {
   cache: NewsCache;
   /** Delayed prices from the scheduled snapshot (null until loaded / when unavailable). */
   prices: PricesFile | null;
+  /** Recent splits and bonuses from the daily snapshot (null until loaded / when unavailable). */
+  actions: ActionsFile | null;
   loading: boolean;
   freshness: 'none' | 'fresh' | 'stale';
   refresh: (manual?: boolean) => Promise<void>;
@@ -88,6 +101,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [state, dispatchRaw] = useReducer(reducer, storage, (s: KeyValueStorage | null) => loadState(s));
   const [cache, setCache] = useState<NewsCache>(() => loadCache(storage));
   const [prices, setPrices] = useState<PricesFile | null>(() => loadPrices(storage));
+  const [actions, setActions] = useState<ActionsFile | null>(() => loadActions(storage));
   const [loading, setLoading] = useState(false);
   const [persistOk, setPersistOk] = useState(storage !== null);
   const [online, setOnline] = useState(typeof navigator === 'undefined' ? true : navigator.onLine);
@@ -173,6 +187,23 @@ export function AppProvider({ children }: { children: ReactNode }) {
           /* prices are optional: keep whatever is cached */
         }
       })();
+      // Splits and bonuses: another static file, built once a day. Optional like prices.
+      const actionsRequest = (async () => {
+        try {
+          const res = await fetch(`${import.meta.env.BASE_URL}data/actions.json?t=${Math.floor(Date.now() / 3600000)}`, { cache: 'no-store' });
+          if (!res.ok) return;
+          const parsed = parseActionsFile(await res.json());
+          if (!parsed) return;
+          setActions(parsed);
+          try {
+            storage?.setItem(ACTIONS_CACHE_KEY, JSON.stringify(parsed));
+          } catch {
+            /* cache is optional */
+          }
+        } catch {
+          /* optional: keep whatever is cached */
+        }
+      })();
       const { cache: next } = await collectNews(cacheRef.current, {
         fetchFn: (url, init) => fetch(url, { signal: init?.signal, cache: 'no-store' }),
         companies: stateRef.current.companies,
@@ -180,6 +211,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         baseUrl: import.meta.env.BASE_URL,
       });
       await pricesRequest;
+      await actionsRequest;
       setCache(next);
       try {
         storage?.setItem(NEWS_CACHE_KEY, JSON.stringify(next));
@@ -269,6 +301,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     dispatchRaw({ type: 'data/reset' });
     setCache(EMPTY_CACHE);
     setPrices(null);
+    setActions(null);
   }, [storage]);
 
   const value: AppContextValue = {
@@ -281,6 +314,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     pipeline: processed.stats,
     cache,
     prices,
+    actions,
     loading,
     freshness: dataFreshness(cache, now),
     refresh,

@@ -3,9 +3,11 @@ import type { Company } from '../types';
 import type { HoldingValue } from '../services/prices';
 import { formatSignedInr, formatSignedPct } from '../services/networth';
 import { calcPosition } from '../services/portfolio';
-import { formatInr, formatNumber } from '../utils/format';
+import { formatInr, formatNumber, shortDate } from '../utils/format';
+import { adviceFor, describeAction, recentActions } from '../services/actions';
+import { useApp } from '../hooks/useApp';
 import { navigate } from '../hooks/useRoute';
-import { ChevronRight, Newspaper } from './icons';
+import { ChevronRight, Flag, Newspaper } from './icons';
 import { CompanyLogo } from './CompanyLogo';
 
 export function EmptyState({ title, children, actions }: { title: string; children?: ReactNode; actions?: ReactNode }) {
@@ -27,6 +29,31 @@ export function Figure({ value, label, dot }: { value: number | string; label: s
       <strong className="font-semibold tabular-nums">{value}</strong>
       <span className="text-slate-600 dark:text-slate-400">{label}</span>
     </span>
+  );
+}
+
+/** Chip for the company's most recent split or bonus (last 90 days); nothing when there is none. */
+export function ActionChip({ symbol }: { symbol: string }) {
+  const { actions, now } = useApp();
+  const a = recentActions(actions, symbol, now)[0];
+  if (!a) return null;
+  return (
+    <span className="chip bg-sky-100 text-sky-900 dark:bg-sky-950/60 dark:text-sky-200" title="A split or bonus changes the price per share and the number of shares" data-testid={`action-chip-${symbol}`}>
+      <Flag size={11} aria-hidden="true" /> {describeAction(a)} &middot; {shortDate(a.date)}
+    </span>
+  );
+}
+
+/** Explains a recent split or bonus and what to check in the user's purchases. */
+export function ActionNotice({ company }: { company: Pick<Company, 'symbol' | 'transactions'> }) {
+  const { actions, now } = useApp();
+  const a = recentActions(actions, company.symbol, now)[0];
+  if (!a) return null;
+  return (
+    <div className="card flex items-start gap-3 border-sky-200 bg-sky-50/70 dark:border-sky-900 dark:bg-sky-950/30" role="note" data-testid="action-notice">
+      <Flag size={18} className="mt-0.5 shrink-0 text-sky-700 dark:text-sky-300" aria-hidden="true" />
+      <p className="text-sm">{adviceFor(company, a)}</p>
+    </div>
   );
 }
 
@@ -55,6 +82,7 @@ export function CompanyRow({ company, newsCount, criticalCount, value }: { compa
             {company.exchange}: {company.symbol}
           </span>
           {!owned && <span className="chip bg-black/5 text-slate-600 dark:bg-white/10 dark:text-slate-300">Watching</span>}
+          <ActionChip symbol={company.symbol} />
         </div>
         {hasPosition && (
           <div className="muted mt-1">

@@ -3,7 +3,7 @@ import type { SavedStory } from '../types';
 import { useApp } from '../hooks/useApp';
 import { navigate } from '../hooks/useRoute';
 import { EventCard } from '../components/EventCard';
-import { EmptyState } from '../components/Common';
+import { ActionNotice, EmptyState } from '../components/Common';
 import { TransactionFormModal } from '../components/Forms';
 import { ConfirmModal } from '../components/Modal';
 import { CompanyLogo } from '../components/CompanyLogo';
@@ -121,6 +121,8 @@ export function CompanyPage({ id }: { id: string }) {
           </a>
         </div>
       </header>
+
+      <ActionNotice company={company} />
 
       {owned && (
         <section className="card" aria-label="Your position">

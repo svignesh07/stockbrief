@@ -6,6 +6,7 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { buildIndices } from './scripts/fetch-indices';
 import { buildPrices } from './scripts/fetch-prices';
+import { buildActions } from './scripts/fetch-actions';
 import { buildSnapshot, SNAPSHOT_FILE } from './scripts/fetch-news';
 import { buildCompanyNews } from './scripts/fetch-company-news';
 import { LIMITS } from './src/news/schedule';
@@ -74,6 +75,7 @@ function devNews(): Plugin {
     configureServer(server) {
       void run(false, [], false).catch(() => undefined); // warm up the market feeds in the background
       void buildPrices({ log: false }).catch(() => undefined); // no-op unless the stored prices are old
+      void buildActions({ log: false }).catch(() => undefined); // no-op unless the stored splits file is over 20 hours old
       let lastIdx = 0;
       server.middlewares.use('/__refresh-indices', (_req, res) => {
         const go = Date.now() - lastIdx > 60_000 ? ((lastIdx = Date.now()), buildIndices()) : Promise.resolve({ ok: true });

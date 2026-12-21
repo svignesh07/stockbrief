@@ -119,7 +119,15 @@ Only the last **48 hours** of news is collected and cached; the app's time filte
 - **Cached between workflow runs** (`actions/cache`), so pushes do not trigger extra calls. `indices.json` follows the same rules.
 - It stops at the first HTTP 429/403 and keeps what it has. `npm run fetch-prices -- --force` overrides the skips.
 
-Limits: delayed/end-of-day, NSE symbols only (a company without a price is counted at cost and marked), and splits/bonus issues are not adjusted. The endpoint is unofficial and may change or throttle.
+Limits: delayed/end-of-day, NSE symbols only (a company without a price is counted at cost and marked), and splits/bonus issues are not adjusted automatically (see the next section). The endpoint is unofficial and may change or throttle.
+
+## Splits and bonuses
+
+A split or bonus issue changes the price per share and the number of shares by the same factor, so a purchase entered at the old numbers makes a holding look like a crash. `scripts/fetch-actions.ts` builds `public/data/actions.json` (splits and bonuses in the last 180 days) from the same unofficial Yahoo endpoint (`chart`, `events=splits`; Yahoo reports a bonus as a split, so the two cannot be told apart). The app flags affected companies with a flag chip on rows, a note on the company page that says what to check in your purchases, and an entry under "Needs attention" on Home (last 90 days).
+
+- **Once a day**: the endpoint does not batch (one request per company), so the script skips unless the stored file is over 20 hours old, and the workflow caches the file between runs.
+- **Gentle**: one request at a time with a pause; it stops at the first HTTP 429/403 and keeps what it has. `npm run fetch-actions -- --force` overrides the daily skip.
+- **Limits**: past actions only (no upcoming ones), splits and bonuses only (no demergers or rights issues), and nothing is adjusted for you: the note tells you what to change. NSE and BSE were tried and refuse automated requests, so their calendars (including results dates) are not used.
 
 ## Data limitations
 

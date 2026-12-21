@@ -50,6 +50,7 @@ jobs:
           path: |
             public/data/prices.json
             public/data/indices.json
+            public/data/actions.json
             public/data/news
             public/data/news-feed.json
           key: market-data-${{ github.run_id }}
@@ -57,6 +58,12 @@ jobs:
       - name: Fetch news snapshot (a failed feed is skipped, not fatal)
         run: npm run fetch-news
         continue-on-error: true
+      # Splits and bonuses: one Yahoo request per company, so the script itself skips unless the stored file
+      # is over 20 hours old (about one fetch a day) and stops at the first throttling answer.
+      - name: Fetch splits and bonuses (once a day, optional)
+        run: npm run fetch-actions
+        continue-on-error: true
+        timeout-minutes: 15
       # Company news: a small budget per run, one request at a time with random
       # pauses, stops at the first throttling response. See scripts/fetch-company-news.ts.
       - name: Fetch company news (throttle-safe, optional)
@@ -72,6 +79,7 @@ jobs:
           path: |
             public/data/prices.json
             public/data/indices.json
+            public/data/actions.json
             public/data/news
             public/data/news-feed.json
           key: market-data-${{ github.run_id }}

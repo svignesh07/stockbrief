@@ -12,6 +12,7 @@
     "test": "node --import tsx --test tests/*.test.ts",
     "fetch-news": "node --use-system-ca --import tsx scripts/fetch-news.ts && node --use-system-ca --import tsx scripts/fetch-indices.ts && node --use-system-ca --import tsx scripts/fetch-prices.ts",
     "fetch-prices": "node --use-system-ca --import tsx scripts/fetch-prices.ts",
+    "fetch-actions": "node --use-system-ca --import tsx scripts/fetch-actions.ts",
     "fetch-company-news": "node --use-system-ca --import tsx scripts/fetch-company-news.ts"
   },
   "dependencies": {

@@ -7,6 +7,7 @@ import { EmptyState } from "../components/Common";
 import { CompanyLogo } from "../components/CompanyLogo";
 import {
   ChevronRight,
+  Flag,
   RefreshCw,
   ShieldCheck,
   TrendingDown,
@@ -17,8 +18,11 @@ import {
   formatInr,
   formatLongDate,
   greeting,
+  shortDate,
   timeAgo,
 } from "../utils/format";
+import { describeAction, recentActions } from "../services/actions";
+import type { ActionsFile, CorporateAction } from "../services/actions";
 import { inWindow } from "../news/filters";
 import { portfolioTotals } from "../services/portfolio";
 import {
@@ -39,19 +43,30 @@ interface Attention {
   negative: number;
   categories: string[];
   latest: string;
+  /** A split or bonus in the last 90 days (the price fell, the share count rose: not a loss). */
+  action?: CorporateAction;
 }
 
-/** One entry per company that has high-priority news about it. Counts and topics only: no story text. */
-function attentionFor(companies: Company[], events: NewsEvent[]): Attention[] {
+/**
+ * One entry per company that has high-priority news about it, or a split / bonus in the last 90 days.
+ * Counts and topics only: no story text.
+ */
+function attentionFor(
+  companies: Company[],
+  events: NewsEvent[],
+  actions: ActionsFile | null,
+  now: number,
+): Attention[] {
   const out: Attention[] = [];
   for (const company of companies) {
+    const action = recentActions(actions, company.symbol, now)[0];
     const hot = events.filter(
       (e) =>
         e.relevance === "direct" &&
         e.symbols.includes(company.symbol) &&
         (e.importance === "CRITICAL" || e.importance === "HIGH"),
     );
-    if (!hot.length) continue;
+    if (!hot.length && !action) continue;
     const cats = new Map<string, number>();
     for (const e of hot)
       if (e.category !== "General")
@@ -65,11 +80,14 @@ function attentionFor(companies: Company[], events: NewsEvent[]): Attention[] {
         .sort((a, b) => b[1] - a[1])
         .map(([c]) => c)
         .slice(0, 3),
-      latest: hot.reduce(
-        (m, e) =>
-          Date.parse(e.publishedAt) > Date.parse(m) ? e.publishedAt : m,
-        hot[0]!.publishedAt,
-      ),
+      latest: hot.length
+        ? hot.reduce(
+            (m, e) =>
+              Date.parse(e.publishedAt) > Date.parse(m) ? e.publishedAt : m,
+            hot[0]!.publishedAt,
+          )
+        : "",
+      ...(action ? { action } : {}),
     });
   }
   return out.sort(
@@ -91,6 +109,7 @@ export function Dashboard() {
     refresh,
     freshness,
     prices,
+    actions,
   } = useApp();
   const today = new Date(now);
 
@@ -99,8 +118,8 @@ export function Dashboard() {
     [events, now],
   );
   const attention = useMemo(
-    () => attentionFor(state.companies, inWin),
-    [state.companies, inWin],
+    () => attentionFor(state.companies, inWin, actions, now),
+    [state.companies, inWin, actions, now],
   );
   const attentionSymbols = useMemo(
     () => new Set(attention.map((a) => a.company.symbol)),
@@ -350,7 +369,8 @@ export function Dashboard() {
                 {state.companies.length === 1
                   ? "company has"
                   : "companies have"}{" "}
-                high-priority news from the last 48 hours.
+                high-priority news from the last 48 hours or a recent split or
+                bonus.
               </p>
               <ul
                 className="grid gap-3 sm:grid-cols-2"
@@ -387,6 +407,16 @@ export function Dashboard() {
                                 {a.high} high priority
                               </span>
                             )}
+                            {a.action && (
+                              <span
+                                className="chip bg-sky-100 text-sky-900 dark:bg-sky-950/60 dark:text-sky-200"
+                                data-testid={`action-chip-${a.company.id}`}
+                              >
+                                <Flag size={11} aria-hidden="true" />
+                                {describeAction(a.action)} &middot;{" "}
+                                {shortDate(a.action.date)}
+                              </span>
+                            )}
                             {a.categories.map((c) => (
                               <span
                                 key={c}
@@ -396,12 +426,19 @@ export function Dashboard() {
                               </span>
                             ))}
                           </div>
-                          <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
-                            Latest {timeAgo(a.latest, now)}
-                            {a.negative > 0 && (
-                              <> &middot; {a.negative} negative</>
-                            )}
-                          </p>
+                          {a.latest ? (
+                            <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+                              Latest {timeAgo(a.latest, now)}
+                              {a.negative > 0 && (
+                                <> &middot; {a.negative} negative</>
+                              )}
+                            </p>
+                          ) : (
+                            <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+                              The price per share changed by this factor, so a
+                              drop around that date is not a loss.
+                            </p>
+                          )}
                         </div>
                         <ChevronRight
                           size={18}

@@ -37,6 +37,9 @@ export function AboutPage() {
         <p className="text-sm">
           Your net worth is your share count times the latest price in a small file that the same scheduled job builds from a free public source. It is delayed, not live, and it is for context, not trading. The app itself never contacts that source, and the job calls it sparingly (a few batched requests, at most every few hours, and not again once a post-close price is stored). The time the prices are from is always shown next to the number.
         </p>
+        <p className="text-sm">
+          The same job also checks once a day for recent splits and bonus issues, because they change the price per share and the number of shares by the same factor and can make a holding look like a loss. Companies affected in the last 90 days carry a flag.
+        </p>
       </section>
 
       <section className="card space-y-2" aria-label="How stories are rated">
@@ -60,7 +63,7 @@ export function AboutPage() {
         <ul className="list-disc space-y-1 pl-5 text-sm">
           <li>Not investment advice. Do your own research before making any decision.</li>
           <li>Net worth uses delayed prices from an unofficial free source, so it can be missing or out of date. A holding without a price is counted at what you paid and is marked.</li>
-          <li>Splits and bonus issues are not adjusted. If your share count changed, update your purchase.</li>
+          <li>Splits and bonus issues are flagged (recent ones only, from the same unofficial source) but never adjusted for you. If your share count changed, update your purchase as the note on the company page says. Upcoming splits, demergers and rights issues are not covered.</li>
           <li>Company-specific searches cover a fixed set of companies; others appear when a market feed mentions them.</li>
           <li>Exchange filings (NSE/BSE) are not fetched. Each company page links to them.</li>
         </ul>
