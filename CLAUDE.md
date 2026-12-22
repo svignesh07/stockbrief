@@ -13,7 +13,7 @@ Zero-cost, local-first news briefing for Indian retail investors. React 19 + Vit
 - News window is **48 hours**, fixed (no 24h/48h filters in the UI).
 - Only these publishers are collected: The Hindu/BusinessLine, Economic Times, Mint, Rediff, NDTV Profit, India Today, CNBC TV18, Business Today (RBI always kept). Config: `src/news/publishers.ts`.
 - Be gentle with Google/Bing/Yahoo: stop at the first 429/403/503, keep old data, honour cool-downs.
-- Repo uses **SHA-256 git objects**; the workflow checks out manually (do not "fix" it back to `actions/checkout`).
+- The repo is a standard SHA-1 repo and the workflow uses `actions/checkout`. (It was SHA-256 for a while, with a manual checkout; it was recreated as SHA-1 on 2026-12-22.)
 - Git author for this repo is `svignesh07` (noreply email). Keep the user's name and email out of external requests.
 
 ## Layout
