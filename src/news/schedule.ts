@@ -43,16 +43,16 @@ export const LIMITS = {
    */
   budget: 20,
   /**
-   * Searches per run for Bing News. It handled 32, then 60, per run without any throttling, so it is stepped up
-   * to 120 (about 30 minutes at the 10-20 s pace). 120 x 8 runs = 960 a day; with Google's 160 that refreshes
-   * all 500 companies about every 11 hours. If Bing ever throttles, it stops at once and pauses.
+   * Searches per run for Bing News. A run of 60 was clean, but a run of 120 (plus 20 taken over from Google) was
+   * blocked after 63 searches an hour after the 60, so it stays at 50. 50 x 8 runs = 400 a day; with Google's 160
+   * that refreshes all 500 companies about once a day. If Bing ever throttles, it stops at once and pauses.
    */
-  bingBudget: 120,
+  bingBudget: 50,
   /**
    * Failover ceiling per run. When the other engine is paused (or stops early), an engine may take over
    * its unused budget, but never beyond this: Google throttled at 32, and Bing has only been seen at 44.
    */
-  maxBudget: { google: 26, bing: 140 },
+  maxBudget: { google: 26, bing: 60 },
   /** A company is not searched again sooner than this. */
   minAgeMs: 6 * 3600 * 1000,
   /** Automatic runs closer together than this make no requests (a push right after a scheduled run). */

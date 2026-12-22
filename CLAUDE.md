@@ -25,7 +25,7 @@ Zero-cost, local-first news briefing for Indian retail investors. React 19 + Vit
 - State lives in localStorage (`stockbrief:state:v1`; caches for news, prices, actions; `stockbrief:visit:v1` for the last-visit time).
 
 ## Company news (scripts/fetch-company-news.ts)
-Two providers, Google News (budget 20/run) and Bing News (120/run as committed; see Known issue), each with its own cool-down. If one is paused the other takes over its unused budget (ceilings 26 / 140). Runs every 3 h (`17 */3 * * *`) and on push; a push inside the 2 h gap makes no searches. Explicit `budget` disables failover.
+Two providers, Google News (budget 20/run) and Bing News (50/run), each with its own cool-down. If one is paused the other takes over its unused budget (ceilings 26 / 60). Runs every 3 h (`17 */3 * * *`) and on push; a push inside the 2 h gap makes no searches. Explicit `budget` disables failover.
 
 ## Other data
 - Prices: Yahoo `spark`, batched, skipped when fresh (`fetch-prices.ts`). Splits/bonuses: Yahoo `chart` with `events=splits`, one request per company, at most once a day (`fetch-actions.ts`); a bonus appears as a split. Home flags them for 90 days and the company page says what to fix in purchases; nothing is adjusted automatically.
@@ -33,10 +33,11 @@ Two providers, Google News (budget 20/run) and Bing News (120/run as committed; 
 - **Not available:** NSE (requests time out from GitHub runners), BSE (HTTP 403 Access Denied) and Yahoo's earnings calendar (needs a crumb) were all tried, so there is no results/board-meeting calendar. Do not retry them or spoof a browser to get in. GDELT (heavy 429s, empty results) and Yandex (403, paid API) were also rejected.
 - Wikidata gives a website for only ~24% of NIFTY 500; company logos stay as the app's own favicon lookup (no logo images in the repo, by decision).
 
-## Known issue to settle
-Bing throttled (HTTP 200 block page) after 63 searches in a manual run at budget 120, one hour after a clean 60. Safe observed level is about 60 per run; the planned revert is Bing own 50 / ceiling 60, Google 20 / 26. Check `LIMITS` in `src/news/schedule.ts` for the current values.
+## Bing's limit
+Bing throttled (HTTP 200 block page) after 63 searches in a manual run at budget 120, an hour after a clean run of 60. About 60 per run is the observed safe level, so Bing is 50 (ceiling 60) and Google 20 (ceiling 26). Do not raise these without watching several runs.
 
 ## Conventions
 - Placeholder text and examples in inputs must be generic (no real company names or prices).
+- Commit messages: do **not** add a `Co-Authored-By: Claude` trailer (the user asked to drop it; it also shows `claude` as a repo contributor). All commits are authored by `svignesh07`.
 - Keep docs in step: README and `src/news/sources.ts` descriptions mention the budgets and cadence.
 - Prefer targeted reads (`Grep`, line ranges) over opening whole files; `nifty500.ts` and `demoNews.ts` are big data files.
