@@ -85,21 +85,26 @@ function MoverRow({ m }: { m: Mover }) {
   const up = m.changePct >= 0;
   const body = (
     <>
-      <span className="min-w-0 flex-1 truncate">
-        <span className="font-medium">{NAMES.get(m.symbol) ?? m.symbol}</span> <span className="text-xs text-slate-500 dark:text-slate-400">{m.symbol}</span>
+      {/* The name may be long ("Crompton Greaves Consumer Electricals"): it truncates on its own line and the
+          figures never shrink, so a row can never be wider than its card, whatever the screen. */}
+      <span className="min-w-0 flex-1">
+        <span className="block truncate font-medium" title={NAMES.get(m.symbol) ?? m.symbol}>
+          {NAMES.get(m.symbol) ?? m.symbol}
+        </span>
+        <span className="block text-xs text-slate-500 dark:text-slate-400">{m.symbol}</span>
       </span>
-      <span className="tabular-nums text-slate-500 dark:text-slate-400">{formatInr(m.price)}</span>
-      <span className={`w-16 text-right font-semibold tabular-nums ${up ? 'text-gain dark:text-green-400' : 'text-loss dark:text-red-300'}`}>{formatSignedPct(m.changePct / 100)}</span>
+      <span className="shrink-0 tabular-nums text-slate-500 dark:text-slate-400">{formatInr(m.price)}</span>
+      <span className={`w-16 shrink-0 text-right font-semibold tabular-nums ${up ? 'text-gain dark:text-green-400' : 'text-loss dark:text-red-300'}`}>{formatSignedPct(m.changePct / 100)}</span>
     </>
   );
   return (
     <li>
       {mine ? (
-        <button type="button" onClick={() => navigate(`/company/${mine.id}`)} className="flex w-full items-center gap-2 py-1.5 text-left text-sm hover:underline" data-testid={`mover-${m.symbol}`}>
+        <button type="button" onClick={() => navigate(`/company/${mine.id}`)} className="flex w-full min-w-0 items-center gap-2 py-1.5 text-left text-sm hover:underline" data-testid={`mover-${m.symbol}`}>
           {body}
         </button>
       ) : (
-        <div className="flex items-center gap-2 py-1.5 text-sm" data-testid={`mover-${m.symbol}`}>
+        <div className="flex min-w-0 items-center gap-2 py-1.5 text-sm" data-testid={`mover-${m.symbol}`}>
           {body}
         </div>
       )}
@@ -118,7 +123,8 @@ export function MarketMovers() {
   const hasFollowed = state.companies.some((c) => changeFor(prices, c.symbol));
 
   const Col = ({ title, icon, list, testid }: { title: string; icon: 'up' | 'down'; list: Mover[]; testid: string }) => (
-    <div className="card" data-testid={testid}>
+    // min-w-0: a grid item otherwise refuses to be narrower than its widest content and stretches the whole page.
+    <div className="card min-w-0" data-testid={testid}>
       <h3 className="flex items-center gap-1.5 text-sm font-semibold">
         {icon === 'up' ? <TrendingUp size={15} className="text-gain dark:text-green-400" aria-hidden="true" /> : <TrendingDown size={15} className="text-loss dark:text-red-300" aria-hidden="true" />}
         {title}
