@@ -1,5 +1,5 @@
 import { navigate } from '../hooks/useRoute';
-import { SNAPSHOT_REFRESH_HOURS } from '../news/sources';
+import { AUTO_REFRESH_MINUTES, HEADLINES_REFRESH_MINUTES, SNAPSHOT_REFRESH_HOURS } from '../news/sources';
 import { ShieldCheck } from '../components/icons';
 
 const REPO_URL = 'https://github.com/svignesh07/stockbrief';
@@ -25,10 +25,10 @@ export function AboutPage() {
       <section className="card space-y-2" aria-label="Where the news comes from">
         <h2 className="font-semibold">Where the news comes from</h2>
         <p className="text-sm">
-          Browsers cannot read most news sites directly, so a scheduled GitHub workflow collects headlines from public RSS feeds and Google News searches and publishes them as a file next to this app. That file is <strong>rebuilt every {SNAPSHOT_REFRESH_HOURS} hours</strong>. The Refresh button loads the latest copy; it cannot be newer than the last rebuild (GitHub may delay a scheduled run by a few minutes).
+          Browsers cannot read most news sites directly, so a scheduled GitHub workflow collects headlines from public RSS feeds and Google News searches and publishes them as a file next to this app. The headlines in that file are <strong>refreshed about every {HEADLINES_REFRESH_MINUTES} minutes</strong>, and the heavier work (prices, splits and the per-company searches) runs <strong>every {SNAPSHOT_REFRESH_HOURS} hours</strong>. This app re-reads the file every {AUTO_REFRESH_MINUTES} minutes while it is open, and Refresh does it on demand. It cannot be newer than the last run, and GitHub can delay a scheduled run, so a new story usually shows up within an hour, not instantly.
         </p>
         <p className="text-sm">
-          Only the headline, a short snippet and the link are kept. Every card links to the original article. See Settings for the status of each source.
+          Only the headline, the publisher, the time and the link are kept. Every card links to the original article. See Settings for the status of each source.
         </p>
       </section>
 

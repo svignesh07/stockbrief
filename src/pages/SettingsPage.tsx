@@ -4,7 +4,7 @@ import { useApp } from '../hooks/useApp';
 import { ConfirmModal } from '../components/Modal';
 import { Download, Info, ShieldCheck, Upload } from '../components/icons';
 import { exportJson, parseImport } from '../services/store';
-import { SNAPSHOT_REFRESH_HOURS, SOURCES } from '../news/sources';
+import { AUTO_REFRESH_MINUTES, HEADLINES_REFRESH_MINUTES, SNAPSHOT_REFRESH_HOURS, SOURCES } from '../news/sources';
 import { isSourceEnabled } from '../news/collector';
 import { PUBLISHERS } from '../news/publishers';
 import { formatDateTime } from '../utils/format';
@@ -134,7 +134,7 @@ export function SettingsPage() {
         <p className="muted mt-1">
           Last attempt: {formatDateTime(cache.lastAttemptAt)} &middot; last success: {formatDateTime(cache.lastSuccessAt)} &middot; snapshot generated: {formatDateTime(cache.dataAsOf)}
         </p>
-        <p className="muted mt-1">The news snapshot is rebuilt automatically every {SNAPSHOT_REFRESH_HOURS} hours; re-checking only loads the latest copy.</p>
+        <p className="muted mt-1">Headlines are collected about every {HEADLINES_REFRESH_MINUTES} minutes, and prices, splits and the company searches every {SNAPSHOT_REFRESH_HOURS} hours. While the app is open it re-checks for new headlines every {AUTO_REFRESH_MINUTES} minutes; Refresh does the same on demand.</p>
         <ul className="mt-3 space-y-3">
           {SOURCES.map((s) => {
             const st = statusOf(s.id);

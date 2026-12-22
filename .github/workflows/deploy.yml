@@ -6,7 +6,13 @@ on:
   push:
     branches: [main]
   schedule:
-    - cron: '17 */3 * * *' # every 3 hours (GitHub may delay scheduled runs)
+    # Full lane: every 3 hours (prices, splits, company-news rotation and the market feeds).
+    - cron: '17 */3 * * *'
+    # Fast lane: headlines only, so the half-hours between full runs also bring new stories. Together with the
+    # line above this is one run every 30 minutes (GitHub may delay scheduled runs). The lane step below decides
+    # by the cron string, so keep these lines in step with it.
+    - cron: '47 * * * *'
+    - cron: '17 1-2,4-5,7-8,10-11,13-14,16-17,19-20,22-23 * * *'
   workflow_dispatch:
 
 permissions:
@@ -14,9 +20,11 @@ permissions:
   pages: write
   id-token: write
 
+# A quick headlines run must never cancel a company-news run that is part-way through (about 20 minutes), so
+# newer runs queue behind it instead of cancelling it.
 concurrency:
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -28,6 +36,16 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # Full lane: pushes, manual runs and the 3-hourly schedule. Fast lane: the other scheduled runs.
+      - name: Pick the lane
+        id: lane
+        env:
+          EVENT: ${{ github.event_name }}
+          CRON: ${{ github.event.schedule }}
+        run: |
+          if [ "$EVENT" = "schedule" ] && [ "$CRON" != "17 */3 * * *" ]; then lane=fast; else lane=full; fi
+          echo "lane=$lane" >> "$GITHUB_OUTPUT"
+          echo "Lane: $lane"
       # Keep Yahoo calls sparse: restore the last prices/indices so the fetch
       # scripts can see how old they are and skip when recent (< 3 h) or when
       # the market is closed and the stored data is already final.
@@ -51,25 +69,42 @@ jobs:
           path: public/data/actions.json
           key: actions-data-${{ github.run_id }}
           restore-keys: actions-data-
+      # The newest headlines have their own small cache, restored after the main one so they win over the older
+      # copy of news-feed.json inside it. Both lanes save it; only the full lane saves the main cache, whose
+      # path list must stay as it is (changing it discards the company-news state).
+      - name: Restore latest headlines
+        uses: actions/cache/restore@v4
+        with:
+          path: public/data/news-feed.json
+          key: headlines-${{ github.run_id }}
+          restore-keys: headlines-
       - name: Fetch news snapshot (a failed feed is skipped, not fatal)
+        if: steps.lane.outputs.lane == 'full'
         run: npm run fetch-news
+        continue-on-error: true
+      # Fast lane: the publisher feeds and the last-hour market searches only. About a minute.
+      - name: Fetch headlines (fast lane)
+        if: steps.lane.outputs.lane == 'fast'
+        run: npm run fetch-headlines
         continue-on-error: true
       # Splits and bonuses: one Yahoo request per company, so the script itself skips unless the stored file
       # is over 20 hours old (about one fetch a day) and stops at the first throttling answer.
       - name: Fetch splits and bonuses (once a day, optional)
+        if: steps.lane.outputs.lane == 'full'
         run: npm run fetch-actions
         continue-on-error: true
         timeout-minutes: 15
       # Company news: a small budget per run, one request at a time with random
       # pauses, stops at the first throttling response. See scripts/fetch-company-news.ts.
       - name: Fetch company news (throttle-safe, optional)
+        if: steps.lane.outputs.lane == 'full'
         run: npm run fetch-company-news
         continue-on-error: true
         timeout-minutes: 60
       # Save even if a later step fails or the run is cancelled by a newer push,
       # so collected shards and cool-downs are never lost.
       - name: Save fetched data
-        if: always()
+        if: always() && steps.lane.outputs.lane == 'full'
         uses: actions/cache/save@v4
         with:
           path: |
@@ -79,13 +114,21 @@ jobs:
             public/data/news-feed.json
           key: market-data-${{ github.run_id }}
       - name: Save splits and bonuses
-        if: always()
+        if: always() && steps.lane.outputs.lane == 'full'
         uses: actions/cache/save@v4
         with:
           path: public/data/actions.json
           key: actions-data-${{ github.run_id }}
+      - name: Save latest headlines
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: public/data/news-feed.json
+          key: headlines-${{ github.run_id }}
       - run: npm run typecheck
+        if: steps.lane.outputs.lane == 'full'
       - run: npm test
+        if: steps.lane.outputs.lane == 'full'
       - run: npm run build
       - uses: actions/upload-pages-artifact@v3
         with:

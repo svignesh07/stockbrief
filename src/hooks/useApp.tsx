@@ -13,6 +13,7 @@ import { processNews } from '../news/pipeline';
 import type { PipelineResult } from '../news/pipeline';
 import { createDemoNews } from '../data/demoNews';
 import { keepItem } from '../news/publishers';
+import { AUTO_REFRESH_MINUTES } from '../news/sources';
 
 function getStorage(): KeyValueStorage | null {
   try {
@@ -269,6 +270,28 @@ export function AppProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (online) void refresh();
   }, [online, refresh]);
+
+  // While the app is open and visible, re-read the published files every few minutes, and again when you come
+  // back to the tab after being away, so a headline that arrives during a visit appears without pressing Refresh.
+  // It only re-reads this site's own static files (the browser never calls a news site or Yahoo), and it is off
+  // in development, where a refresh also runs the local fetch scripts.
+  useEffect(() => {
+    if (import.meta.env.DEV) return;
+    const every = AUTO_REFRESH_MINUTES * 60000;
+    let last = Date.now();
+    const tick = () => {
+      if (document.visibilityState !== 'visible' || !navigator.onLine) return;
+      if (Date.now() - last < every) return;
+      last = Date.now();
+      void refreshRef.current(false);
+    };
+    const t = window.setInterval(tick, 60000);
+    document.addEventListener('visibilitychange', tick);
+    return () => {
+      window.clearInterval(t);
+      document.removeEventListener('visibilitychange', tick);
+    };
+  }, []);
 
   // When the followed companies change, rebuild the news for the new list.
   const watchKey = state.companies.map((c) => c.symbol).sort().join(',');

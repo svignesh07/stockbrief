@@ -10,6 +10,7 @@
     "preview": "vite preview",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.node.json --noEmit",
     "test": "node --import tsx --test tests/*.test.ts",
+    "fetch-headlines": "node --use-system-ca --import tsx scripts/fetch-news.ts",
     "fetch-news": "node --use-system-ca --import tsx scripts/fetch-news.ts && node --use-system-ca --import tsx scripts/fetch-indices.ts && node --use-system-ca --import tsx scripts/fetch-prices.ts",
     "fetch-prices": "node --use-system-ca --import tsx scripts/fetch-prices.ts",
     "fetch-actions": "node --use-system-ca --import tsx scripts/fetch-actions.ts",

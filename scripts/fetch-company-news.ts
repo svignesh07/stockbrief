@@ -233,7 +233,8 @@ export async function buildCompanyNews(opts: CompanyNewsOptions = {}): Promise<C
         const file = shardFile(symbol);
         // Accumulate: a shard keeps what earlier searches (by either provider) found, until it is 48 h old.
         const earlier = (await readJson<{ items?: RawNewsItem[] }>(join(dir, file)))?.items ?? [];
-        const items = mergeItems(earlier, fresh, now(), cutoffMs, LIMITS.maxItemsPerShard);
+        // Headlines only: the headline, link, publisher and time are stored, not the summary text.
+        const items = mergeItems(earlier, fresh, now(), cutoffMs, LIMITS.maxItemsPerShard).map((i) => ({ ...i, summary: '' }));
         const fetchedAt = new Date(now()).toISOString();
         await writeJsonAtomic(join(dir, file), { symbol, fetchedAt, items });
         index.companies[symbol] = { file, fetchedAt, count: items.length };

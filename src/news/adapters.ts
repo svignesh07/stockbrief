@@ -164,6 +164,16 @@ export function googleNewsUrl(company: Pick<Company, 'name' | 'aliases'>, base =
   return `${base}?q=${encodeURIComponent(q)}&hl=en-IN&gl=IN&ceid=IN:en`;
 }
 
+/** Market-wide searches for the last hour, run by the quick job. One request each. */
+export const FRESH_QUERIES = [
+  '(Nifty OR Sensex OR "stock market" OR shares) when:1h',
+  '("stocks to watch" OR "share price" OR "quarterly results" OR IPO OR dividend) when:1h',
+] as const;
+
+export function freshNewsUrl(query: string, base = 'https://news.google.com/rss/search'): string {
+  return `${base}?q=${encodeURIComponent(query)}&hl=en-IN&gl=IN&ceid=IN:en`;
+}
+
 /**
  * Bing News RSS, restricted to the chosen publishers' sites. Unlike Google, Bing
  * honours `site:`, so every result is already from a publisher the reader wants.

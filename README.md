@@ -20,7 +20,7 @@ StockBrief is **not** a trading app and **not** a recommendation engine. It neve
 |---|---|
 | Home | A hero with your net worth (Current, larger, and Invested; both start at 0), companies followed, how many need attention, and when data was last refreshed. **Since your last visit** (new stories per company, counted against the previous visit, which ends after 30 idle minutes). **Needs attention**: one card per company with high-priority news in the last 48 hours or a split / bonus in the last 90 days (counts and topics only, no story text). **Movers** from the delayed prices: your companies and the NIFTY 500, leaving out split-affected ones. Your companies as tiles. Refresh button. |
 | Menu & About | A hamburger menu (every screen size) holds About, Settings and the theme switch (System / Light / Dark). The About page explains what the app is, where the news comes from, how stories are rated and its limits. |
-| Fresh news cadence | The hosted news file is rebuilt by a scheduled workflow every 3 hours; the app says so on Home, in Settings and on the About page. Refresh news loads the latest copy but cannot be newer than that. |
+| Fresh news cadence | Two scheduled lanes: a **fast lane every 30 minutes** (publisher feeds and two last-hour Google News market searches, headlines only) and a **full lane every 3 hours** (prices, splits and the company-news rotation too). The app re-reads the published file every 10 minutes while it is open, and Refresh does it on demand. New stories usually appear within about an hour; GitHub can delay a scheduled run, so it is best effort. The app says so on Home, in Settings and on the About page. |
 | Honest data state | Offline, stale (>24h), never-collected and failed-source states are shown explicitly. No fabricated news, ever. |
 | Discover (watchlist) | Starts empty. A Watchlist tab (one-tap Remove with Undo) plus a browsable NIFTY 500 list; companies outside the list can be added by hand. Companies are not edited after adding: remove and re-add. |
 | Portfolio | Your net worth at the latest delayed prices (with gain/loss, today's change and the "as of" time), plus what you bought: add holdings (company, quantity, price, date), multiple purchases per company with weighted average cost. Holdings without a price are counted at cost and marked. Each company page also holds a thesis, horizon and notes. Interactive charts ([Recharts](https://recharts.org), MIT): money invested over time (6M / 1Y / All), month-by-month rhythm, a donut + ranked list of allocation by company or sector, and milestone progress. Every chart has a hover/tap tooltip and a table view. |
@@ -65,7 +65,7 @@ npm run fetch-news   # build public/data/news-feed.json from the feeds (needs in
 A browser cannot read most news feeds directly: publishers do not send CORS headers. A static site with no backend therefore uses a **scheduled snapshot**:
 
 1. `npm run fetch-news` (Node, no CORS) reads the feeds below and writes `public/data/news-feed.json`, keeping only stories that mention a tracked company or its sector keywords.
-2. In CI, the GitHub Actions workflow does this every 3 hours and deploys the result. Locally you run it yourself.
+2. In CI, the GitHub Actions workflow does this and deploys the result: a quick headlines-only run every 30 minutes (`npm run fetch-headlines`) and the full run every 3 hours. Locally you run it yourself.
 3. The app loads that same-origin file, so there is no CORS problem. This is the "external processing" step; it is free.
 
 | Source | Path | Status |
@@ -82,7 +82,7 @@ A browser cannot read most news feeds directly: publishers do not send CORS head
 
 - The feed URLs were written from public documentation and **could not be fetched from the sandbox this project was built in** (no outbound access). Treat each as unverified until your first `npm run fetch-news`; the **Settings > News sources** screen shows per-source success/failure and the reason. A failing feed is skipped and never breaks the app.
 - Because official exchange filings are not available, **verified facts will usually be empty** except for RBI releases. Most stories will be labelled *media-reported*.
-- Publisher feeds are intended for personal, non-commercial use with attribution. StockBrief stores headline, link and a short snippet only, never full articles. Check each publisher's current terms before deploying a public copy.
+- Publisher feeds are intended for personal, non-commercial use with attribution. StockBrief stores the headline, link, publisher and time only (no summary text), never full articles. Check each publisher's current terms before deploying a public copy.
 - Direct browser fetches are off by default except the RBI probe. You can supply **your own** CORS proxy (e.g. a free Cloudflare Worker you control) in Settings; none is used otherwise.
 
 ### Company news for all of NIFTY 500 (throttle-safe)
@@ -150,7 +150,7 @@ Skip this if you only want to run it locally.
 
 1. Push this folder to a GitHub repository (default branch `main`).
 2. Repo **Settings > Pages > Source: GitHub Actions**.
-3. The workflow `.github/workflows/deploy.yml` runs on push, every 3 hours, and manually: install, fetch news (failure tolerated), typecheck, test, build, deploy.
+3. The workflow `.github/workflows/deploy.yml` runs on push, manually, every 3 hours (full lane: fetch news, splits and company news, typecheck, test, build, deploy) and every 30 minutes in between (fast lane: fetch headlines, build, deploy; no typecheck or tests, no company searches). Runs queue and never cancel one another, so a fast run cannot interrupt a company-news run. Fast-lane headlines are kept in a small `headlines-` cache, which both lanes save.
 4. Open `https://<user>.github.io/<repo>/` and, on Android Chrome, use the menu > **Install app**.
 
 The build uses a relative base (`./`) and hash routing, so it works under any repo name. Note a public site also publishes the news snapshot; your portfolio still never leaves your browser.

@@ -32,7 +32,7 @@ import {
   formatSignedPct,
 } from "../services/networth";
 import { valuePortfolio } from "../services/prices";
-import { SNAPSHOT_REFRESH_HOURS } from "../news/sources";
+import { AUTO_REFRESH_MINUTES, HEADLINES_REFRESH_MINUTES, SNAPSHOT_REFRESH_HOURS } from "../news/sources";
 
 /** Home always looks at the last 48 hours; there is no window to choose. */
 const WINDOW = "48h" as const;
@@ -291,8 +291,10 @@ export function Dashboard() {
           className="relative mt-3 text-xs text-navy-200"
           data-testid="refresh-cadence"
         >
-          News is rebuilt every {SNAPSHOT_REFRESH_HOURS} hours; Refresh news
-          loads the latest copy.
+          Headlines are refreshed about every {HEADLINES_REFRESH_MINUTES}{" "}
+          minutes and company searches every {SNAPSHOT_REFRESH_HOURS} hours.
+          This page checks for new ones every {AUTO_REFRESH_MINUTES} minutes
+          while it is open.
           {cache.dataAsOf && (
             <> Data generated {formatDateTime(cache.dataAsOf)}.</>
           )}
