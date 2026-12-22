@@ -14,6 +14,12 @@ on:
     - cron: '47 * * * *'
     - cron: '17 1-2,4-5,7-8,10-11,13-14,16-17,19-20,22-23 * * *'
   workflow_dispatch:
+    inputs:
+      lane:
+        description: 'Which lane to run: full (everything) or fast (headlines only)'
+        type: choice
+        options: [full, fast]
+        default: full
 
 permissions:
   contents: read
@@ -36,14 +42,17 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      # Full lane: pushes, manual runs and the 3-hourly schedule. Fast lane: the other scheduled runs.
+      # Full lane: pushes, manual runs (unless you pick fast) and the 3-hourly schedule. Fast lane: the other scheduled runs.
       - name: Pick the lane
         id: lane
         env:
           EVENT: ${{ github.event_name }}
           CRON: ${{ github.event.schedule }}
+          INPUT_LANE: ${{ github.event.inputs.lane }}
         run: |
-          if [ "$EVENT" = "schedule" ] && [ "$CRON" != "17 */3 * * *" ]; then lane=fast; else lane=full; fi
+          if [ "$EVENT" = "schedule" ] && [ "$CRON" != "17 */3 * * *" ]; then lane=fast
+          elif [ "$EVENT" = "workflow_dispatch" ] && [ "$INPUT_LANE" = "fast" ]; then lane=fast
+          else lane=full; fi
           echo "lane=$lane" >> "$GITHUB_OUTPUT"
           echo "Lane: $lane"
       # Keep Yahoo calls sparse: restore the last prices/indices so the fetch
