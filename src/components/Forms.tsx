@@ -3,6 +3,7 @@ import type { FormEvent } from 'react';
 import type { Company, Exchange } from '../types';
 import { NIFTY500 } from '../data/nifty500';
 import { validateCompany, validateTransaction } from '../services/portfolio';
+import type { ValidTransaction } from '../services/portfolio';
 import { companyFromForm } from '../services/store';
 import { Modal } from './Modal';
 
@@ -210,11 +211,16 @@ export function HoldingFormModal({ existing, onSave, onClose }: HoldingFormProps
 
 interface TxFormProps {
   initial?: { date: string; quantity: number; price: number };
-  onSave: (v: { date: string; quantity: number; price: number }) => void;
+  /** 'SELL' records a sale of shares you hold; the default is a purchase. */
+  side?: 'BUY' | 'SELL';
+  /** Extra check for a sale (does it sell more than you hold?): returns an error message or null. */
+  check?: (v: ValidTransaction) => string | null;
+  onSave: (v: ValidTransaction) => void;
   onClose: () => void;
 }
 
-export function TransactionFormModal({ initial, onSave, onClose }: TxFormProps) {
+export function TransactionFormModal({ initial, side = 'BUY', check, onSave, onClose }: TxFormProps) {
+  const sale = side === 'SELL';
   const [date, setDate] = useState(initial?.date ?? '');
   const [quantity, setQuantity] = useState(initial ? String(initial.quantity) : '');
   const [price, setPrice] = useState(initial ? String(initial.price) : '');
@@ -222,9 +228,14 @@ export function TransactionFormModal({ initial, onSave, onClose }: TxFormProps) 
 
   function submit(e: FormEvent) {
     e.preventDefault();
-    const r = validateTransaction({ date, quantity, price });
+    const r = validateTransaction({ date, quantity, price, side });
     if (!r.ok) {
       setError(r.error);
+      return;
+    }
+    const problem = check?.(r.value) ?? null;
+    if (problem) {
+      setError(problem);
       return;
     }
     onSave(r.value);
@@ -232,29 +243,33 @@ export function TransactionFormModal({ initial, onSave, onClose }: TxFormProps) 
   }
 
   return (
-    <Modal title={initial ? 'Edit purchase' : 'Add purchase'} onClose={onClose}>
+    <Modal title={sale ? (initial ? 'Edit sale' : 'Record a sale') : initial ? 'Edit purchase' : 'Add purchase'} onClose={onClose}>
       <form onSubmit={submit} className="space-y-3" noValidate>
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label className="label" htmlFor="tx-qty">
-              Quantity (shares)
+              {sale ? 'Shares sold' : 'Quantity (shares)'}
             </label>
             <input id="tx-qty" className="input" inputMode="decimal" value={quantity} onChange={(e) => setQuantity(e.target.value)} placeholder="Number of shares" autoFocus />
           </div>
           <div>
             <label className="label" htmlFor="tx-price">
-              Price per share (INR)
+              {sale ? 'Sale price per share (INR)' : 'Price per share (INR)'}
             </label>
-            <input id="tx-price" className="input" inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="Price per share" />
+            <input id="tx-price" className="input" inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} placeholder={sale ? 'Price you sold at' : 'Price per share'} />
           </div>
         </div>
         <div>
           <label className="label" htmlFor="tx-date">
-            Purchase date (optional)
+            {sale ? 'Sale date (optional)' : 'Purchase date (optional)'}
           </label>
           <input id="tx-date" type="date" className="input" value={date} onChange={(e) => setDate(e.target.value)} />
         </div>
-        <p className="muted">This is your own purchase record. It is not linked to any broker and is never uploaded.</p>
+        <p className="muted">
+          {sale
+            ? 'This is your own record. The oldest shares you bought are treated as sold first, which sets the cost and the realized gain. It is not linked to any broker and is never uploaded.'
+            : 'This is your own purchase record. It is not linked to any broker and is never uploaded.'}
+        </p>
         {error && (
           <p role="alert" className="text-sm text-red-600 dark:text-red-400">
             {error}
@@ -265,7 +280,7 @@ export function TransactionFormModal({ initial, onSave, onClose }: TxFormProps) 
             Cancel
           </button>
           <button type="submit" className="btn btn-primary">
-            Save purchase
+            {sale ? 'Save sale' : 'Save purchase'}
           </button>
         </div>
       </form>

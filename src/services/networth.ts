@@ -1,5 +1,6 @@
 import type { Company } from '../types';
 import { NIFTY500 } from '../data/nifty500';
+import { calcPosition, costEvents } from './portfolio';
 
 /**
  * Everything the Portfolio charts show, as pure functions of the user's own
@@ -24,9 +25,25 @@ export function purchasesOf(companies: readonly Company[]): Purchase[] {
   for (const c of companies) {
     if (c.status !== 'OWNED') continue;
     for (const t of c.transactions) {
-      if (!(t.quantity > 0) || !(t.price >= 0)) continue;
+      if (t.side === 'SELL' || !(t.quantity > 0) || !(t.price >= 0)) continue;
       const at = t.date ? Date.parse(t.date) : NaN;
       out.push({ at: Number.isNaN(at) ? null : at, amount: Math.round(paise(t.price) * t.quantity), symbol: c.symbol });
+    }
+  }
+  return out;
+}
+
+/**
+ * Changes to the cost of what you hold, for the growth chart: each purchase adds its cost and each sale removes
+ * the cost of the shares sold (oldest first), so the line ends at what the shares you still hold cost.
+ */
+export function costChangesOf(companies: readonly Company[]): Purchase[] {
+  const out: Purchase[] = [];
+  for (const c of companies) {
+    if (c.status !== 'OWNED') continue;
+    for (const e of costEvents(c.transactions)) {
+      const at = e.date ? Date.parse(e.date) : NaN;
+      out.push({ at: Number.isNaN(at) ? null : at, amount: e.paise, symbol: c.symbol });
     }
   }
   return out;
@@ -195,7 +212,7 @@ export function allocation(companies: readonly Company[], by: AllocationBy, valu
     if (c.status !== 'OWNED') continue;
     let cents = 0;
     if (valueOf) cents = paise(valueOf(c));
-    else for (const t of c.transactions) if (t.quantity > 0 && t.price >= 0) cents += Math.round(paise(t.price) * t.quantity);
+    else cents = paise(calcPosition(c.transactions).invested);
     if (!(cents > 0)) continue;
     const label = by === 'company' ? c.name : (industryBySymbol.get(c.symbol.toUpperCase()) ?? 'Other');
     const key = by === 'company' ? c.symbol : label;

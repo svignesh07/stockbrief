@@ -7,6 +7,7 @@ import { recentActions } from '../services/actions';
 import { changeFor, topMovers } from '../services/movers';
 import type { Mover } from '../services/movers';
 import { formatSignedPct } from '../services/networth';
+import { calcPosition } from '../services/portfolio';
 import { buildPulse, UNEXPLAINED_PCT } from '../services/pulse';
 import type { PulseRow } from '../services/pulse';
 import { formatInr, timeAgo } from '../utils/format';
@@ -118,7 +119,7 @@ function MoverRow({ m }: { m: Mover }) {
 export function MarketMovers() {
   const { state, prices, actions, now } = useApp();
   // Holdings are covered by the Portfolio pulse (ranked by rupees), so here "your companies" means the ones you only watch.
-  const hasPulse = state.companies.some((c) => c.status === 'OWNED' && c.transactions.some((t) => t.quantity > 0));
+  const hasPulse = state.companies.some((c) => c.status === 'OWNED' && calcPosition(c.transactions).quantity > 0);
   const mineSymbols = useMemo(() => state.companies.filter((c) => !hasPulse || c.status !== 'OWNED').map((c) => c.symbol), [state.companies, hasPulse]);
   const mine = useMemo(() => topMovers(prices, actions, mineSymbols, now, 3), [prices, actions, mineSymbols, now]);
   const market = useMemo(() => topMovers(prices, actions, NIFTY500.map(([s]) => s), now, 5), [prices, actions, now]);

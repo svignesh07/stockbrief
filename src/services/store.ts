@@ -138,6 +138,7 @@ function sanitizeTransaction(v: unknown): Transaction | null {
   if (quantity === null || price === null || quantity <= 0 || price <= 0) return null;
   const t: Transaction = { id: str(v.id) || newId('tx'), date: str(v.date), quantity, price };
   if (v.isSample === true) t.isSample = true;
+  if (v.side === 'SELL') t.side = 'SELL';
   return t;
 }
 

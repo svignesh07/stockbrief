@@ -25,7 +25,7 @@ import {
 import { describeAction, recentActions } from "../services/actions";
 import type { ActionsFile, CorporateAction } from "../services/actions";
 import { inWindow } from "../news/filters";
-import { portfolioTotals } from "../services/portfolio";
+import { calcPosition, portfolioTotals } from "../services/portfolio";
 import {
   formatInrWhole,
   formatSignedInr,
@@ -129,8 +129,10 @@ export function Dashboard() {
   const countFor = (symbol: string) =>
     inWin.filter((e) => e.symbols.includes(symbol)).length;
 
-  const owned = state.companies.filter((c) => c.status === "OWNED");
-  const watching = state.companies.filter((c) => c.status !== "OWNED");
+  // A company you have sold completely is still followed, so it sits with the ones you watch.
+  const holds = (c: (typeof state.companies)[number]) => c.status === "OWNED" && calcPosition(c.transactions).quantity > 0;
+  const owned = state.companies.filter(holds);
+  const watching = state.companies.filter((c) => !holds(c));
   const totals = portfolioTotals(state.companies);
   const valuation = useMemo(
     () => valuePortfolio(state.companies, prices),

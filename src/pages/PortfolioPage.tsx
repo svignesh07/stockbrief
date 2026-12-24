@@ -5,7 +5,7 @@ import { HoldingFormModal } from '../components/Forms';
 import { Flame, Plus, ShieldCheck, TrendingDown, TrendingUp } from '../components/icons';
 import { AllocationDonut, InvestedChart, MilestoneCard, MonthlyChart } from '../components/charts/PortfolioCharts';
 import { portfolioTotals } from '../services/portfolio';
-import { buildTimeline, formatInrWhole, formatSignedInr, formatSignedPct, investingStreak, monthlyContributions, monthsInvesting, purchasesOf } from '../services/networth';
+import { buildTimeline, formatInrWhole, formatSignedInr, formatSignedPct, costChangesOf, investingStreak, monthlyContributions, monthsInvesting, purchasesOf } from '../services/networth';
 import { pricesAreStale, valuePortfolio } from '../services/prices';
 import { formatDateTime } from '../utils/format';
 import type { Company } from '../types';
@@ -37,7 +37,8 @@ export function PortfolioPage() {
   const stale = pricesAreStale(prices, now);
   const valueOf = useCallback((c: Company) => valuation.holdings.get(c.symbol.toUpperCase())?.value ?? 0, [valuation]);
   const purchases = useMemo(() => purchasesOf(state.companies), [state.companies]);
-  const timeline = useMemo(() => buildTimeline(purchases, now), [purchases, now]);
+  const costChanges = useMemo(() => costChangesOf(state.companies), [state.companies]);
+  const timeline = useMemo(() => buildTimeline(costChanges, now), [costChanges, now]);
   const months = useMemo(() => monthlyContributions(purchases, now, 12), [purchases, now]);
   const streak = useMemo(() => investingStreak(purchases, now), [purchases, now]);
   const since = monthsInvesting(timeline.firstAt, now);
@@ -104,6 +105,13 @@ export function PortfolioPage() {
                 Current prices are not available right now, so this is what you have invested across <strong>{totals.holdings}</strong> {totals.holdings === 1 ? 'company' : 'companies'}.
               </p>
             )}
+            {totals.proceeds > 0 && (
+              <p className="mt-2 text-sm" data-testid="realized-total">
+                <span className="muted">Realized from sales </span>
+                <span className={`font-medium ${totals.realized >= 0 ? 'text-gain dark:text-green-400' : 'text-loss dark:text-red-300'}`}>{formatSignedInr(totals.realized)}</span>
+                <span className="muted"> on {formatInrWhole(totals.proceeds)} received, against the cost of the oldest shares, before charges and tax.</span>
+              </p>
+            )}
             <div className="mt-3 flex flex-wrap items-center gap-2">
               {since >= 1 && (
                 <span className="chip inline-flex items-center gap-1 bg-navy-50 text-navy-800 dark:bg-white/10 dark:text-navy-100">
@@ -122,8 +130,21 @@ export function PortfolioPage() {
           </>
         ) : (
           <>
-            <p className="mt-1 font-display text-3xl font-semibold leading-tight sm:text-4xl">It starts with one purchase.</p>
-            <p className="muted mt-2 max-w-md">Add what you own and watch your progress take shape: your net worth, your monthly rhythm, milestones to aim for.</p>
+            {totals.closed > 0 ? (
+              <>
+                <p className="mt-1 font-display text-3xl font-semibold leading-tight sm:text-4xl">You have sold everything.</p>
+                <p className="mt-2 text-sm" data-testid="realized-total">
+                  <span className="muted">Realized from sales </span>
+                  <span className={`font-medium ${totals.realized >= 0 ? 'text-gain dark:text-green-400' : 'text-loss dark:text-red-300'}`}>{formatSignedInr(totals.realized)}</span>
+                  <span className="muted"> on {formatInrWhole(totals.proceeds)} received. Add a purchase to start a new holding.</span>
+                </p>
+              </>
+            ) : (
+              <>
+                <p className="mt-1 font-display text-3xl font-semibold leading-tight sm:text-4xl">It starts with one purchase.</p>
+                <p className="muted mt-2 max-w-md">Add what you own and watch your progress take shape: your net worth, your monthly rhythm, milestones to aim for.</p>
+              </>
+            )}
           </>
         )}
         <p className="mt-4 border-l-4 border-navy-700 pl-3 font-display text-lg italic dark:border-navy-400">{line}</p>

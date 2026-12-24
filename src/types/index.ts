@@ -35,8 +35,10 @@ export interface Transaction {
   /** ISO date (YYYY-MM-DD) or empty when unknown. */
   date: string;
   quantity: number;
-  /** Purchase price per share in INR. */
+  /** Price per share in INR: what you paid for a purchase, what you received for a sale. */
   price: number;
+  /** Absent (or 'BUY') for a purchase; 'SELL' for a sale of shares you hold. */
+  side?: 'BUY' | 'SELL';
   /** True for the editable demo position shipped with the app. */
   isSample?: boolean;
 }

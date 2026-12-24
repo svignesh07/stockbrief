@@ -8,7 +8,7 @@ import { TransactionFormModal } from '../components/Forms';
 import { ConfirmModal } from '../components/Modal';
 import { CompanyLogo } from '../components/CompanyLogo';
 import { ArrowLeft, Bookmark, ExternalLink, Pencil, Plus, Trash2 } from '../components/icons';
-import { calcPosition } from '../services/portfolio';
+import { calcPosition, checkSale } from '../services/portfolio';
 import { formatSignedInr, formatSignedPct } from '../services/networth';
 import { valuePortfolio } from '../services/prices';
 import { filterEvents, DEFAULT_FILTERS } from '../news/filters';
@@ -30,7 +30,7 @@ export function CompanyPage({ id }: { id: string }) {
   const company = state.companies.find((c) => c.id === id);
   const [view, setView] = useState<View>('all');
   const [removing, setRemoving] = useState(false);
-  const [txModal, setTxModal] = useState<{ id?: string } | null>(null);
+  const [txModal, setTxModal] = useState<{ id?: string; side?: 'BUY' | 'SELL' } | null>(null);
 
   const searchedAt = company ? cache.companyAsOf?.[company.symbol.toUpperCase()] : undefined;
 
@@ -127,10 +127,17 @@ export function CompanyPage({ id }: { id: string }) {
       {owned && (
         <section className="card" aria-label="Your position">
           <div className="flex items-center justify-between">
-            <h2 className="font-semibold">Your purchases</h2>
-            <button type="button" className="btn btn-primary btn-sm" onClick={() => setTxModal({})} data-testid="add-purchase">
-              <Plus size={14} /> Add purchase
-            </button>
+            <h2 className="font-semibold">{company.transactions.some((t) => t.side === 'SELL') ? 'Your purchases and sales' : 'Your purchases'}</h2>
+            <span className="flex flex-wrap justify-end gap-2">
+              {pos.quantity > 0 && (
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => setTxModal({ side: 'SELL' })} data-testid="add-sale">
+                  Record a sale
+                </button>
+              )}
+              <button type="button" className="btn btn-primary btn-sm" onClick={() => setTxModal({ side: 'BUY' })} data-testid="add-purchase">
+                <Plus size={14} /> Add purchase
+              </button>
+            </span>
           </div>
           <div className="mt-3 grid grid-cols-3 gap-2 text-center">
             <div>
@@ -164,20 +171,33 @@ export function CompanyPage({ id }: { id: string }) {
           ) : (
             pos.quantity > 0 && <p className="muted mt-3 text-sm">No current price is available for this company, so it is counted at what you paid.</p>
           )}
+          {pos.soldQuantity > 0 && (
+            <p className="mt-3 text-sm" data-testid="pos-realized">
+              Sold <strong>{formatNumber(pos.soldQuantity)}</strong> {pos.soldQuantity === 1 ? 'share' : 'shares'} for <strong>{formatInr(pos.proceeds)}</strong>:{' '}
+              <span className={`font-medium ${pos.realized >= 0 ? 'text-gain dark:text-green-400' : 'text-loss dark:text-red-300'}`}>realized {formatSignedInr(pos.realized)}</span>
+              <span className="muted"> (against the cost of the oldest shares, before charges and tax)</span>
+            </p>
+          )}
+          {pos.oversold > 0 && (
+            <p role="alert" className="mt-3 text-sm text-red-600 dark:text-red-400" data-testid="pos-oversold">
+              Your sales add up to {formatNumber(pos.oversold)} more {pos.oversold === 1 ? 'share' : 'shares'} than your recorded purchases. Add the missing purchase, or fix a sale, so the numbers are right.
+            </p>
+          )}
           {company.transactions.length > 0 && (
             <ul className="mt-3 divide-y divide-slate-200 text-sm dark:divide-line-dark">
               {company.transactions.map((t) => (
                 <li key={t.id} className="flex items-center justify-between gap-2 py-2">
                   <span>
+                    {t.side === 'SELL' && <span className="chip mr-2 bg-black/5 text-slate-700 dark:bg-white/10 dark:text-slate-200">Sold</span>}
                     {formatNumber(t.quantity)} &times; {formatInr(t.price)}
                     {t.date && <span className="muted"> &middot; {t.date}</span>}
                     {t.isSample && <span className="chip ml-2 border border-dashed border-purple-500 text-purple-800 dark:text-purple-200">Sample</span>}
                   </span>
                   <span className="flex gap-1">
-                    <button type="button" className="btn btn-ghost btn-sm" aria-label="Edit purchase" onClick={() => setTxModal({ id: t.id })}>
+                    <button type="button" className="btn btn-ghost btn-sm" aria-label={t.side === 'SELL' ? 'Edit sale' : 'Edit purchase'} onClick={() => setTxModal({ id: t.id, side: t.side })}>
                       <Pencil size={14} />
                     </button>
-                    <button type="button" className="btn btn-ghost btn-sm" aria-label="Delete purchase" onClick={() => dispatch({ type: 'tx/remove', companyId: company.id, txId: t.id })}>
+                    <button type="button" className="btn btn-ghost btn-sm" aria-label={t.side === 'SELL' ? 'Delete sale' : 'Delete purchase'} onClick={() => dispatch({ type: 'tx/remove', companyId: company.id, txId: t.id })}>
                       <Trash2 size={14} />
                     </button>
                   </span>
@@ -287,9 +307,11 @@ export function CompanyPage({ id }: { id: string }) {
       {txModal && (
         <TransactionFormModal
           initial={txToEdit ? { date: txToEdit.date, quantity: txToEdit.quantity, price: txToEdit.price } : undefined}
+          side={txToEdit ? (txToEdit.side ?? 'BUY') : (txModal.side ?? 'BUY')}
+          check={(txToEdit?.side ?? txModal.side) === 'SELL' ? (v) => checkSale(company.transactions, v, txToEdit?.id) : undefined}
           onSave={(v) =>
             txToEdit
-              ? dispatch({ type: 'tx/update', companyId: company.id, txId: txToEdit.id, patch: v })
+              ? dispatch({ type: 'tx/update', companyId: company.id, txId: txToEdit.id, patch: { ...v, side: v.side } })
               : dispatch({ type: 'tx/add', companyId: company.id, tx: v })
           }
           onClose={() => setTxModal(null)}

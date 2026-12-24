@@ -30,7 +30,7 @@ test('no floating point drift', () => {
 });
 
 test('empty and invalid transactions are ignored', () => {
-  assert.deepEqual(calcPosition([]), { quantity: 0, invested: 0, averagePrice: 0, transactionCount: 0 });
+  assert.deepEqual(calcPosition([]), { quantity: 0, invested: 0, averagePrice: 0, transactionCount: 0, realized: 0, soldQuantity: 0, proceeds: 0, oversold: 0 });
   const p = calcPosition([
     { quantity: 0, price: 10 },
     { quantity: -5, price: 10 },

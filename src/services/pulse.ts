@@ -1,6 +1,7 @@
 import type { Company, NewsEvent } from '../types';
 import type { ActionsFile, CorporateAction } from './actions';
 import { describeAction, recentActions } from './actions';
+import { calcPosition } from './portfolio';
 import type { PricesFile } from './prices';
 
 /**
@@ -80,15 +81,12 @@ export function istDay(iso: string): string {
  * did not take the full move). A purchase with no date is counted.
  */
 export function sharesHeldBefore(company: Pick<Company, 'transactions'>, day: string): { counted: number; total: number } {
-  let counted = 0;
-  let total = 0;
-  for (const t of company.transactions) {
-    if (!(t.quantity > 0)) continue;
-    total += t.quantity;
+  // Purchases and sales both count, in date order: a share sold before the trading day did not take that day's move.
+  const before = company.transactions.filter((t) => {
     const d = t.date?.trim().slice(0, 10);
-    if (!d || d < day) counted += t.quantity;
-  }
-  return { counted, total };
+    return !d || d < day;
+  });
+  return { counted: calcPosition(before).quantity, total: calcPosition(company.transactions).quantity };
 }
 
 const IMPORTANCE_RANK: Record<string, number> = { CRITICAL: 0, HIGH: 1, MEDIUM: 2, LOW: 3 };

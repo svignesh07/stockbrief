@@ -84,6 +84,12 @@ export function CompanyRow({ company, newsCount, criticalCount, value }: { compa
           {!owned && <span className="chip bg-black/5 text-slate-600 dark:bg-white/10 dark:text-slate-300">Watching</span>}
           <ActionChip symbol={company.symbol} />
         </div>
+        {owned && !hasPosition && p.soldQuantity > 0 && (
+          <div className="muted mt-1" data-testid={`closed-${company.id}`}>
+            <span className="chip mr-2 bg-black/5 text-slate-700 dark:bg-white/10 dark:text-slate-200">Sold out</span>
+            Realized <span className={p.realized >= 0 ? 'text-gain dark:text-green-400' : 'text-loss dark:text-red-300'}>{formatSignedInr(p.realized)}</span>
+          </div>
+        )}
         {hasPosition && (
           <div className="muted mt-1">
             <div>

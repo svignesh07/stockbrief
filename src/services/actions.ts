@@ -65,7 +65,7 @@ export function shareFactor(a: CorporateAction): number {
 /** Purchases recorded before the action's date, or with no date: these may still hold the old quantity and price. */
 export function purchasesBefore(company: Pick<Company, 'transactions'>, a: CorporateAction): number {
   const when = Date.parse(a.date);
-  return company.transactions.filter((t) => (!t.date || Date.parse(t.date) < when)).length;
+  return company.transactions.filter((t) => t.side !== 'SELL' && (!t.date || Date.parse(t.date) < when)).length;
 }
 
 /** One sentence for the user. */
