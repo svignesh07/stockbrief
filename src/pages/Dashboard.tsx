@@ -3,7 +3,7 @@ import type { Company, NewsEvent } from "../types";
 import { useApp } from "../hooks/useApp";
 import { navigate } from "../hooks/useRoute";
 import { StatusBanner } from "../components/StatusBanner";
-import { EmptyState } from "../components/Common";
+import { EmptyState, PriceLine } from "../components/Common";
 import { CompanyLogo } from "../components/CompanyLogo";
 import { MarketMovers, PortfolioPulse, SinceLastVisit } from "../components/HomeSections";
 import {
@@ -613,11 +613,14 @@ export function Dashboard() {
                               </span>
                             </p>
                           ) : (
-                            <p className="text-xs text-slate-500 dark:text-slate-400">
-                              {n === 0
-                                ? "No news in 48 h"
-                                : `${n} ${n === 1 ? "story" : "stories"} in 48 h`}
-                            </p>
+                            <>
+                              <PriceLine symbol={c.symbol} />
+                              <p className="text-xs text-slate-500 dark:text-slate-400">
+                                {n === 0
+                                  ? "No news in 48 h"
+                                  : `${n} ${n === 1 ? "story" : "stories"} in 48 h`}
+                              </p>
+                            </>
                           )}
                           {attentionSymbols.has(c.symbol) && (
                             <span

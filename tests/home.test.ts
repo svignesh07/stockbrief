@@ -51,3 +51,16 @@ test('topMovers ranks, and leaves out split-affected and implausible moves', () 
   assert.deepEqual(m.losers.map((x) => x.symbol), ['DOWN']);
   assert.equal(topMovers(prices, actions, ['UP', 'UP2'], NOW, 1).gainers.length, 1);
 });
+
+test('priceInfo: price and day change, left out after a split or bonus, null without a quote', async () => {
+  const { priceInfo } = await import('../src/services/movers');
+  const prices: PricesFile = { generatedAt: '2026-12-22T09:50:00Z', marketTime: '2026-12-22T09:50:00Z', quotes: { UP: { price: 110, prevClose: 100 }, NOPREV: { price: 50, prevClose: null }, SPLIT: { price: 50, prevClose: 100 }, WILD: { price: 10, prevClose: 100 } } };
+  const actions = { generatedAt: '2026-12-22T00:00:00Z', actions: { SPLIT: [{ date: '2026-12-10', numerator: 2, denominator: 1 }] } } as unknown as ActionsFile;
+  const now = Date.parse('2026-12-22T11:00:00Z');
+  assert.deepEqual(priceInfo(prices, actions, 'up', now), { price: 110, changePct: 10.000000000000009, mechanical: false });
+  assert.deepEqual(priceInfo(prices, actions, 'NOPREV', now), { price: 50, changePct: null, mechanical: false });
+  assert.deepEqual(priceInfo(prices, actions, 'SPLIT', now), { price: 50, changePct: null, mechanical: true });
+  assert.equal(priceInfo(prices, actions, 'WILD', now)?.changePct, null, 'a 90% one-day move is not shown as a change');
+  assert.equal(priceInfo(prices, actions, 'NONE', now), null);
+  assert.equal(priceInfo(null, actions, 'UP', now), null);
+});

@@ -2,6 +2,7 @@ import { memo, useCallback, useDeferredValue, useEffect, useMemo, useState } fro
 import { useApp } from '../hooks/useApp';
 import { navigate } from '../hooks/useRoute';
 import { CompanyLogo, Monogram } from '../components/CompanyLogo';
+import { PriceLine } from '../components/Common';
 import { Check, Plus, Search, X } from '../components/icons';
 import { NIFTY500, type IndexEntry } from '../data/nifty500';
 import type { Company } from '../types';
@@ -168,6 +169,9 @@ export function DiscoverPage() {
                   <div className="muted truncate text-xs">
                     {c.symbol}
                     {ind ? ` · ${ind}` : ''}
+                  </div>
+                  <div className="mt-0.5" data-testid={`row-price-${c.id}`}>
+                    <PriceLine symbol={c.symbol} />
                   </div>
                 </button>
                 <button type="button" className="btn btn-ghost" onClick={() => unfollow(c)} aria-label={`Remove ${c.name} from watchlist`}>

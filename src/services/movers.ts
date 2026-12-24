@@ -38,3 +38,20 @@ export function topMovers(
   const losers = all.filter((m) => m.changePct < 0).sort((a, b) => a.changePct - b.changePct).slice(0, count);
   return { gainers, losers };
 }
+
+export interface PriceInfo {
+  price: number;
+  /** Change since the previous close, as a percentage; null when it is unknown or not meaningful. */
+  changePct: number | null;
+  /** True when a recent split or bonus makes the day's change unreliable, so it is not given. */
+  mechanical: boolean;
+}
+
+/** Delayed price and day change for one company, or null when the price file has no quote for it. */
+export function priceInfo(prices: PricesFile | null, actions: ActionsFile | null, symbol: string, now: number): PriceInfo | null {
+  const q = prices?.quotes[symbol.toUpperCase()];
+  if (!q) return null;
+  if (recentActions(actions, symbol, now).length) return { price: q.price, changePct: null, mechanical: true };
+  const m = changeFor(prices, symbol);
+  return { price: q.price, changePct: m && Math.abs(m.changePct) <= 40 ? m.changePct : null, mechanical: false };
+}

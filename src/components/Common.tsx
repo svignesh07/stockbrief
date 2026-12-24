@@ -3,7 +3,8 @@ import type { Company } from '../types';
 import type { HoldingValue } from '../services/prices';
 import { formatSignedInr, formatSignedPct } from '../services/networth';
 import { calcPosition } from '../services/portfolio';
-import { formatInr, formatNumber, shortDate } from '../utils/format';
+import { formatInr, formatNumber, shortDate, timeAgo } from '../utils/format';
+import { priceInfo } from '../services/movers';
 import { adviceFor, describeAction, recentActions } from '../services/actions';
 import { useApp } from '../hooks/useApp';
 import { navigate } from '../hooks/useRoute';
@@ -40,6 +41,30 @@ export function ActionChip({ symbol }: { symbol: string }) {
   return (
     <span className="chip bg-sky-100 text-sky-900 dark:bg-sky-950/60 dark:text-sky-200" title="A split or bonus changes the price per share and the number of shares" data-testid={`action-chip-${symbol}`}>
       <Flag size={11} aria-hidden="true" /> {describeAction(a)} &middot; {shortDate(a.date)}
+    </span>
+  );
+}
+
+/**
+ * The delayed price of a company and its change since the previous close. Nothing is shown when the price file has
+ * no quote for it (a company outside the NIFTY 500, or prices not loaded). After a recent split or bonus the change
+ * is left out, because it would be mechanical.
+ */
+export function PriceLine({ symbol, size = 'sm' }: { symbol: string; size?: 'sm' | 'lg' }) {
+  const { prices, actions, now } = useApp();
+  const info = priceInfo(prices, actions, symbol, now);
+  if (!info) return null;
+  const up = (info.changePct ?? 0) >= 0;
+  const asOf = prices ? timeAgo(prices.marketTime ?? prices.generatedAt, now) : '';
+  return (
+    <span className={`inline-flex flex-wrap items-baseline gap-x-2 tabular-nums ${size === 'lg' ? 'text-base' : 'text-sm'}`} data-testid={`price-${symbol}`} title={`Delayed price, ${asOf}. Change is since the previous close.`}>
+      <span className="font-semibold">{formatInr(info.price)}</span>
+      {info.changePct !== null && (
+        <span className={`text-xs font-medium ${up ? 'text-gain dark:text-green-400' : 'text-loss dark:text-red-300'}`}>
+          {up ? '\u25B2' : '\u25BC'} {formatSignedPct(info.changePct / 100)}
+        </span>
+      )}
+      {info.mechanical && <span className="muted text-xs">change not shown (split or bonus)</span>}
     </span>
   );
 }
@@ -108,6 +133,11 @@ export function CompanyRow({ company, newsCount, criticalCount, value }: { compa
         )}
       </div>
       <ChevronRight size={18} className="shrink-0 text-slate-400 sm:order-last" />
+      {!hasPosition && (
+        <div className="col-span-2 col-start-2 sm:col-span-1 sm:col-start-auto sm:text-right" data-testid={`row-price-${company.id}`}>
+          <PriceLine symbol={company.symbol} />
+        </div>
+      )}
       {hasPosition && (
         // Phones: money on its own line under the details. Wider screens: a right-aligned column.
         <div className="col-span-2 col-start-2 flex flex-wrap items-baseline gap-x-3 gap-y-0.5 sm:col-span-1 sm:col-start-auto sm:block sm:text-right">

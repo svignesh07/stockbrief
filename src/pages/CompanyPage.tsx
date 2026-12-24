@@ -3,7 +3,7 @@ import type { SavedStory } from '../types';
 import { useApp } from '../hooks/useApp';
 import { navigate } from '../hooks/useRoute';
 import { EventCard } from '../components/EventCard';
-import { ActionNotice, EmptyState } from '../components/Common';
+import { ActionNotice, EmptyState, PriceLine } from '../components/Common';
 import { TransactionFormModal } from '../components/Forms';
 import { ConfirmModal } from '../components/Modal';
 import { CompanyLogo } from '../components/CompanyLogo';
@@ -100,6 +100,16 @@ export function CompanyPage({ id }: { id: string }) {
                   {company.exchange}: {company.symbol}
                 </span>
                 <span className={`chip ${owned ? 'bg-navy-700 text-white dark:bg-navy-500' : 'bg-black/5 text-slate-600 dark:bg-white/10 dark:text-slate-300'}`}>{owned ? 'Owned' : 'Watching'}</span>
+              </p>
+              <p className="mt-1" data-testid="company-price">
+                {prices?.quotes[company.symbol.toUpperCase()] ? (
+                  <>
+                    <PriceLine symbol={company.symbol} size="lg" />
+                    <span className="muted ml-2 text-xs">delayed &middot; {formatDateTime(prices.marketTime ?? prices.generatedAt)}</span>
+                  </>
+                ) : prices ? (
+                  <span className="muted text-xs">No delayed price for this company (only NSE companies in the NIFTY 500 are priced).</span>
+                ) : null}
               </p>
             </div>
           </div>
