@@ -5,7 +5,7 @@ import { navigate } from "../hooks/useRoute";
 import { StatusBanner } from "../components/StatusBanner";
 import { EmptyState } from "../components/Common";
 import { CompanyLogo } from "../components/CompanyLogo";
-import { MarketMovers, SinceLastVisit } from "../components/HomeSections";
+import { MarketMovers, PortfolioPulse, SinceLastVisit } from "../components/HomeSections";
 import {
   ChevronRight,
   Flag,
@@ -541,6 +541,8 @@ export function Dashboard() {
           </ol>
         </section>
       )}
+
+      <PortfolioPulse />
 
       <MarketMovers />
 
