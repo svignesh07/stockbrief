@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import { useApp } from '../hooks/useApp';
 import { CompanyRow, EmptyState } from '../components/Common';
+import { ImportModal } from '../components/ImportModal';
 import { HoldingFormModal } from '../components/Forms';
 import { Flame, Plus, ShieldCheck, TrendingDown, TrendingUp } from '../components/icons';
 import { AllocationDonut, InvestedChart, MilestoneCard, MonthlyChart } from '../components/charts/PortfolioCharts';
@@ -30,6 +31,8 @@ const ENCOURAGEMENT = [
 export function PortfolioPage() {
   const { state, dispatch, events, now, prices } = useApp();
   const [adding, setAdding] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [importNote, setImportNote] = useState<string | null>(null);
   const owned = state.companies.filter((c) => c.status === 'OWNED');
   const totals = portfolioTotals(state.companies);
   const valuation = useMemo(() => valuePortfolio(state.companies, prices), [state.companies, prices]);
@@ -63,10 +66,21 @@ export function PortfolioPage() {
     <div className="space-y-4">
       <header className="flex items-center justify-between gap-3">
         <h1 className="text-2xl font-bold">Portfolio</h1>
-        <button type="button" className="btn btn-primary" onClick={() => setAdding(true)} data-testid="add-company">
-          <Plus size={16} /> Add holding
-        </button>
+        <span className="flex flex-wrap justify-end gap-2">
+          <button type="button" className="btn btn-ghost" onClick={() => setImporting(true)} data-testid="import-open">
+            Import CSV
+          </button>
+          <button type="button" className="btn btn-primary" onClick={() => setAdding(true)} data-testid="add-company">
+            <Plus size={16} /> Add holding
+          </button>
+        </span>
       </header>
+
+      {importNote && (
+        <div role="status" data-testid="import-note" className="rounded-xl border border-green-300 bg-green-50 px-3 py-2 text-sm text-green-900 dark:border-green-800 dark:bg-green-950/40 dark:text-green-100">
+          {importNote}
+        </div>
+      )}
 
       {/* Hero: net worth at the latest delayed prices, then the encouragement. */}
       <section className="card" aria-label="Net worth">
@@ -187,6 +201,18 @@ export function PortfolioPage() {
       </section>
 
       {adding && <HoldingFormModal existing={state.companies} onSave={saveHolding} onClose={() => setAdding(false)} />}
+      {importing && (
+        <ImportModal
+          existing={state.companies}
+          onClose={() => setImporting(false)}
+          onImport={(plan) => {
+            dispatch({ type: 'portfolio/import', plan });
+            setImportNote(
+              `Imported ${plan.added} ${plan.added === 1 ? 'record' : 'records'} across ${plan.companies.length} ${plan.companies.length === 1 ? 'company' : 'companies'}${plan.newCompanies ? ` (${plan.newCompanies} new)` : ''}${plan.duplicates ? `; ${plan.duplicates} already recorded were skipped` : ''}${plan.replaced ? `; ${plan.replaced} earlier records were replaced` : ''}.`
+            );
+          }}
+        />
+      )}
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import type { AppState, Company, HoldingStatus, Preferences, SavedStory, Transaction } from '../types';
+import type { ImportPlan } from './importCsv';
 import { newId } from '../utils/id';
 import { normalizeDomain, splitList } from './portfolio';
 
@@ -45,6 +46,7 @@ export type Action =
   | { type: 'tx/add'; companyId: string; tx: Omit<Transaction, 'id'> }
   | { type: 'tx/update'; companyId: string; txId: string; patch: Partial<Omit<Transaction, 'id'>> }
   | { type: 'tx/remove'; companyId: string; txId: string }
+  | { type: 'portfolio/import'; plan: ImportPlan }
   | { type: 'story/toggleSaved'; eventId: string; story: SavedStory }
   | { type: 'read/mark'; ids: string[]; read: boolean }
   | { type: 'prefs/set'; patch: Partial<Preferences> }
@@ -95,6 +97,23 @@ export function reducer(state: AppState, action: Action): AppState {
         ...c,
         transactions: c.transactions.filter((t) => t.id !== action.txId),
       }));
+    case 'portfolio/import': {
+      let companies = state.companies;
+      for (const pc of action.plan.companies) {
+        const txs: Transaction[] = pc.txs.map((t) => ({ ...t, id: newId('tx') }));
+        const have = pc.existingId ? companies.find((c) => c.id === pc.existingId) : undefined;
+        if (have) {
+          companies = companies.map((c) =>
+            c.id === have.id ? { ...c, status: 'OWNED' as const, transactions: pc.replace ? txs : [...c.transactions, ...txs] } : c
+          );
+        } else {
+          const taken = new Set(companies.map((c) => c.id));
+          const base = companyFromListing(pc.symbol, pc.name, 'OWNED');
+          companies = [...companies, { ...base, id: uniqueId(pc.symbol, taken), transactions: txs }];
+        }
+      }
+      return { ...state, companies };
+    }
     case 'story/toggleSaved': {
       const saved = { ...state.saved };
       if (saved[action.eventId]) delete saved[action.eventId];
